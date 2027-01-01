@@ -1,3 +1,5 @@
+<img src="icon.svg" alt="" width="96" height="96" />
+
 # Uppvind
 
 **See where your energy is going, and get it back by closing what's open.**
