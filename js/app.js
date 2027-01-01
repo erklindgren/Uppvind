@@ -1,7 +1,8 @@
 import { read, write } from './store.js';
 import { THEMES, DEFAULT, derive } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
-import { canRecord, record, searchByMeaning } from './ai.js';
+import { canRecord, prepare, prepared, record, searchByMeaning } from './ai.js';
+import { pull, river } from './energy.js';
 import { backedUp, backupState, installUI, oneFile, shareFile, startOffline } from './device.js';
 
 const $ = (i) => document.getElementById(i),
@@ -51,6 +52,7 @@ function samples() {
     v: 5,
     hist: {},
     theme: S?.theme,
+    tips: S?.tips,
     areas: [...AREAS],
     log: [],
     off: 0,
@@ -101,6 +103,7 @@ function save(mine = true) {
 const stash = () => write(KEY, S).catch(() => {});
 function fill() {
   S.areas ??= [...AREAS];
+  S.tips ??= {};
   S.log ??= [];
   S.hist ??= {};
   if (S.smp && (S.v | 0) < 5 && !S.t.some((o) => o.s === 'done')) pastSamples();
@@ -164,12 +167,11 @@ const repNext = (o, d) => {
 const late = (o) => (o.due == null || o.rep ? 0 : Math.max(0, day() - o.due));
 const od = (o) => {
   const l = late(o);
-  let v = l ? Math.min(1, 0.45 + l * 0.08) : 0;
+  let v = l ? (mood() === 1 ? 0.45 : Math.min(1, 0.45 + l * 0.08)) : 0;
   for (const k of kids(o)) v = Math.max(v, od(k) * 0.55);
   return v;
 };
-const drain = (o) =>
-  (0.035 + kids(o).reduce((s, k) => s + drain(k) * 0.5, 0)) * (1 + Math.min(7, late(o)) * 0.3);
+const drain = (o) => pull(o, late, kids, mood());
 const roots = () => S.t.filter((o) => o.s === 'open' && !o.rep).sort((a, b) => key(a) - key(b));
 const mood = () => (S.mood && S.mood.d === day() ? S.mood.v : 0),
   inFlow = () => S.flow === day();
@@ -199,25 +201,21 @@ const top5 = () => {
   }
   return t;
 };
-const key = (o) =>
-  late(o)
-    ? -100 - late(o)
-    : o.due === day()
-      ? -50
-      : (kids(o).length ? (mood() === 1 ? 60 : 20) : 0) + (o.due != null ? Math.min(15, o.due - day()) : 16);
+// On a low day, small urgent things come first and the oldest debts don't lead.
+const key = (o) => {
+  const low = mood() === 1,
+    big = kids(o).length > 0;
+  if (late(o)) return !low ? -100 - late(o) : big ? -20 : -100 + Math.min(40, late(o));
+  if (o.due === day()) return low && big ? -10 : -50;
+  return (big ? (low ? 60 : 20) : 0) + (o.due != null ? Math.min(15, o.due - day()) : 16);
+};
 const flow = () =>
-  [1, 0.72, 1, 1.16][mood()] *
-  (inFlow() ? 1.14 : 1) *
-  (S.ses && S.ses.end ? 1.12 : 1) *
-  Math.max(
-    0.42,
-    1.05 -
-      Math.min(
-        0.55,
-        S.t.filter((o) => o.s === 'open' && !o.rep).reduce((s, o) => s + drain(o), 0),
-      ) +
-      Math.min(0.4, S.carry + S.gain),
-  );
+  river({
+    mood: mood(),
+    load: S.t.filter((o) => o.s === 'open' && !o.rep).reduce((s, o) => s + drain(o), 0),
+    carried: S.carry + S.gain,
+    boost: (inFlow() ? 1.14 : 1) * (S.ses && S.ses.end ? 1.12 : 1),
+  });
 function dawn() {
   const d = day();
   if (d <= S.last) return false;
@@ -248,7 +246,13 @@ function dueText(o) {
             ? 'in ' + k + ' days'
             : fmt(o.due);
 }
-const meta = (o) => [kids(o).length ? kids(o).length + ' inside' : '', dueText(o)].filter(Boolean).join(', ');
+const meta = (o) =>
+  [
+    kids(o).length ? kids(o).length + ' inside' : '',
+    late(o) && mood() === 1 ? 'was for ' + fmt(o.due) : dueText(o),
+  ]
+    .filter(Boolean)
+    .join(', ');
 /* ---------- drawing ---------- */
 const cv = $('gl'),
   gl = cv.getContext('webgl', { antialias: true, alpha: false });
@@ -1113,6 +1117,9 @@ function render() {
         ]
           .filter(Boolean)
           .join(', ');
+  sortUI();
+  tip();
+  $('none').hidden = !!r.length || up || !!focus || !!S.ses || !S.about;
   past();
   rideBack();
   seen = '';
@@ -1143,6 +1150,8 @@ function hold(b, o) {
       if (a) a.hold = Math.max(0, Math.min(1, k * 1.25 - 0.25));
       if (k >= 1) {
         fired = true;
+        learn('hold');
+        navigator.vibrate?.(18);
         end();
         close(o);
         return;
@@ -1195,9 +1204,13 @@ function change(msg, fn) {
   toast(msg, true);
 }
 let tt;
+let act = null;
+// u: true offers Undo. Or pass [label, function] for another action.
 function toast(m, u) {
+  act = Array.isArray(u) ? u[1] : null;
   $('tmsg').textContent = m;
   $('undo').hidden = !u;
+  $('undo').textContent = act ? u[0] : 'Undo';
   $('toast').hidden = false;
   clearTimeout(tt);
   tt = setTimeout(() => ($('toast').hidden = true), u ? 6000 : 4500);
@@ -1215,13 +1228,45 @@ function close(o) {
     o.done = day();
     o.w = w;
     S.gain = Math.min(0.4, S.gain + 0.025 * w);
+    S.unsaved = (S.unsaved || 0) + 1;
   });
+  milestone();
   if (f.p && !kids(f.p).length) {
     const g = find(f.p.id).p;
     focus = g ? g.id : null;
     render();
     toast('Everything inside is closed. Hold ' + f.p.n.toLowerCase() + ' to close it too.', true);
   }
+}
+// Back up when there's something worth keeping, not on a timer.
+let mt;
+function milestone() {
+  const n = S.unsaved;
+  if (S.smp || (n !== 10 && n % 25)) return;
+  clearTimeout(mt);
+  mt = setTimeout(() => {
+    if (!S.ses && S.unsaved === n && !document.querySelector('dialog[open]'))
+      toast(n + ' loops closed since your last backup.', ['Back up', () => $('xj').onclick()]);
+  }, 6500);
+}
+function park(o, v, when) {
+  const f = find(o.id);
+  burst(o, 0);
+  if (focus === o.id) focus = f.p ? f.p.id : null;
+  change('Parked until ' + (when || fmt(v)) + '. It stops drawing from you.', () => {
+    o.s = 'parked';
+    o.wake = v;
+    o.when = when || null;
+    if (v != null && o.due != null && o.due < v) o.due = v;
+  });
+}
+function letGo(o) {
+  const f = find(o.id);
+  burst(o, 0);
+  if (focus === o.id) focus = f.p ? f.p.id : null;
+  change('Let go. It no longer needs you.', () => {
+    o.s = 'gone';
+  });
 }
 /* ---------- the past: closed loops downstream of today ---------- */
 let PA = [],
@@ -1416,7 +1461,7 @@ function week() {
 }
 let seen = '';
 function where() {
-  if (!up || focus || !DS.length) return;
+  if (!up || lens || focus || !DS.length) return;
   const w = H * 0.5 - todayY();
   let k = null;
   if (w > -40) for (const x of DS) if (x.y <= w + 40) k = x;
@@ -1432,11 +1477,206 @@ function where() {
       ? 'In flow'
       : ['Check in', 'Low', 'Okay', 'Good'][mood()];
 }
+/* ---------- rise up, sorted by what each loop needs ---------- */
+let lens = false;
+const more = new Set();
+function needs() {
+  const d = day(),
+    g = { late: [], note: [], soon: [], rest: [], wait: [] };
+  walk(S.t, (o, p) => {
+    if (o.rep || (p && !alive(o))) return;
+    if (o.s === 'parked') g.wait.push([o, p]);
+    if (o.s !== 'open') return;
+    if (late(o)) g.late.push([o, p]);
+    else if (!(o.note || '').trim() && (o.min || o.c.some((k) => k.s === 'done'))) g.note.push([o, p]);
+    else if (o.due != null && o.due <= d + 7) g.soon.push([o, p]);
+    else if (!p) g.rest.push([o, p]);
+  });
+  g.late.sort((a, b) => a[0].due - b[0].due);
+  g.soon.sort((a, b) => a[0].due - b[0].due);
+  g.wait.sort((a, b) => (a[0].wake ?? 1e9) - (b[0].wake ?? 1e9));
+  return g;
+}
+function sortUI() {
+  const on = up && !focus && !S.ses,
+    box = $('sort');
+  $('lens').hidden = !on;
+  $('stage').classList.toggle('sorted', on && lens);
+  box.hidden = !(on && lens);
+  $('lr').setAttribute('aria-pressed', !lens);
+  $('ls').setAttribute('aria-pressed', lens);
+  if (box.hidden) return;
+  const g = needs(),
+    d = day(),
+    top = box.scrollTop,
+    edit = (o, id) => {
+      open(o);
+      $(id).scrollIntoView({ block: 'center' });
+      $(id).focus();
+    };
+  box.textContent = '';
+  for (const [k, title, hint, acts] of [
+    [
+      'late',
+      'Past due',
+      'Give it a new date, set it down or let it go.',
+      (o) => [
+        ['Tomorrow', () => change('Moved to tomorrow.', () => (o.due = d + 1))],
+        ['Park', () => edit(o, 'wh')],
+        ['Let it go', () => letGo(o)],
+      ],
+    ],
+    [
+      'note',
+      'Started, with no note',
+      'A line about where you left off makes it easy to pick up again.',
+      (o) => [['Add a note', () => edit(o, 'nt')]],
+    ],
+    ['soon', 'Due this week', '', () => []],
+    [
+      'rest',
+      'Open, nothing urgent',
+      "Park what you won't get to soon.",
+      (o) => [['Park', () => edit(o, 'wh')]],
+    ],
+    [
+      'wait',
+      'Parked',
+      '',
+      (o) => [
+        [
+          'Wake',
+          () =>
+            change('Awake again.', () => {
+              o.s = 'open';
+              o.when = null;
+            }),
+        ],
+      ],
+    ],
+  ]) {
+    const a = g[k];
+    if (!a.length) continue;
+    const sec = document.createElement('section'),
+      h = document.createElement('h2'),
+      ul = document.createElement('ul');
+    h.textContent = title + ', ' + a.length;
+    sec.append(h);
+    if (hint) {
+      const p = document.createElement('p');
+      p.textContent = hint;
+      sec.append(p);
+    }
+    for (const [o, p] of more.has(k) ? a : a.slice(0, 5)) {
+      const li = document.createElement('li'),
+        b = document.createElement('button'),
+        m = document.createElement('small'),
+        r = document.createElement('div');
+      li.className = 'need';
+      b.className = 'nm';
+      b.textContent = o.n;
+      m.textContent = [
+        p ? 'in ' + p.n.toLowerCase() : '',
+        k === 'wait'
+          ? o.wake != null
+            ? 'wakes ' + fmt(o.wake)
+            : 'when ' + (o.when || 'you wake it')
+          : meta(o),
+      ]
+        .filter(Boolean)
+        .join(', ');
+      if (k === 'late') m.className = 'od';
+      if (m.textContent) b.append(m);
+      b.onclick = () => open(o);
+      r.className = 'row';
+      for (const [t, f] of acts(o)) {
+        const x = document.createElement('button');
+        x.textContent = t;
+        x.setAttribute('aria-label', t + ': ' + o.n);
+        x.onclick = f;
+        r.append(x);
+      }
+      li.append(b);
+      if (r.children.length) li.append(r);
+      ul.append(li);
+    }
+    sec.append(ul);
+    if (a.length > 5 && !more.has(k)) {
+      const r = document.createElement('div'),
+        x = document.createElement('button');
+      r.className = 'row';
+      x.textContent = 'Show all ' + a.length;
+      x.onclick = () => {
+        more.add(k);
+        sortUI();
+      };
+      r.append(x);
+      sec.append(r);
+    }
+    box.append(sec);
+  }
+  if (!box.children.length) {
+    const p = document.createElement('p');
+    p.textContent = 'Nothing needs anything from you.';
+    box.append(p);
+  }
+  box.scrollTop = top;
+}
+const setLens = (v) => {
+  lens = S.lens = v;
+  save(false);
+  render();
+};
+$('lr').onclick = () => setLens(false);
+$('ls').onclick = () => setLens(true);
+/* ---------- one small hint at a time, gone once you've done it ---------- */
+function learn(k) {
+  if (S.tips[k]) return;
+  S.tips[k] = 1;
+  stash();
+  tip();
+}
+let tipNow = null;
+function tip() {
+  const r = roots(),
+    ok = gl && S.about && mood() && !focus && !S.ses && r.length > 0;
+  tipNow =
+    !ok || (up && (lens || S.tips.key))
+      ? null
+      : up
+        ? 'key'
+        : !S.tips.hold && top5().some((o) => !kids(o).length)
+          ? 'hold'
+          : !S.tips.drag && (r.length > limit() || PB < 0)
+            ? 'drag'
+            : !S.tips.rise && r.length >= 8
+              ? 'rise'
+              : null;
+  $('hint').hidden = !tipNow;
+  if (tipNow)
+    $('htxt').textContent = {
+      hold: 'Press and hold a single flame to close it.',
+      drag: "Drag down to see what's ahead, or up for what you've closed.",
+      rise: 'A lot going on? Rise up, then List shows what each loop needs.',
+      key: 'Bigger loops hold more inside. Spiky ones in the second color are past due.',
+    }[tipNow];
+}
+$('hok').onclick = () => learn(tipNow);
+$('nimp').onclick = () => {
+  $('set').onclick();
+  $('impb').scrollIntoView({ block: 'center' });
+  $('impb').focus();
+};
+$('nsmp').onclick = () => $('smp').onclick();
 /* ---------- rise up: button, pinch, drag ---------- */
 let glide = false;
 function rise(on) {
   if (up === on || S.ses) return;
   up = on;
+  if (on) {
+    learn('rise');
+    lens = S.lens ?? (!gl || roots().length >= 15);
+  }
   vel = 0;
   focus = null;
   render();
@@ -1459,7 +1699,7 @@ stg.addEventListener(
   'pointerdown',
   (e) => {
     moved = false;
-    if (e.target.closest('header,nav,#sbar,#toast')) return;
+    if (e.target.closest('header,nav,#sbar,#toast,#hint,#sort,#lens')) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     vel = 0;
     glide = false;
@@ -1500,6 +1740,7 @@ addEventListener('pointermove', (e) => {
     stopHold?.();
   }
   if (moved && !up) {
+    learn('drag');
     const dt = Math.max(1, e.timeStamp - drag.t),
       k = (e.clientY - drag.y) / (H * 0.2);
     adv = Math.max(PB, Math.min(Math.max(0, roots().length - 1), adv + k));
@@ -1538,7 +1779,7 @@ stg.addEventListener(
 stg.addEventListener(
   'wheel',
   (e) => {
-    if (focus || S.ses) return;
+    if (focus || S.ses || (up && lens)) return;
     if (!up) {
       toNow = false;
       av = 0;
@@ -1566,6 +1807,39 @@ addEventListener('keydown', (e) => {
     ),
   );
   if (still) frame(0.016);
+});
+// One-key shortcuts, only when nobody is typing and no sheet is open.
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || S.ses || document.querySelector('dialog[open]')) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const id = +(document.activeElement?.dataset?.id || 0),
+    o = id && find(id)?.o,
+    f = {
+      n: () => $('add').onclick(),
+      '/': () => $('blist').onclick(),
+      l: () => {
+        const on = up && lens;
+        rise(!on);
+        if (!on) setLens(true);
+      },
+      t: () => {
+        rise(false);
+        focus = null;
+        toNow = true;
+        av = 0;
+        render();
+      },
+      c: o && !kids(o).length && (() => close(o)),
+      p:
+        o &&
+        (() => {
+          open(o);
+          $('wh').focus();
+        }),
+    }[e.key.toLowerCase()];
+  if (!f) return;
+  e.preventDefault();
+  f();
 });
 /* ---------- sheets ---------- */
 const dl = $('dOne');
@@ -1632,13 +1906,7 @@ function sheet() {
     -1,
     (v) => {
       dl.close();
-      burst(o, 0);
-      if (focus === o.id) focus = f.p ? f.p.id : null;
-      change('Parked until ' + fmt(v) + '. It stops drawing from you.', () => {
-        o.s = 'parked';
-        o.wake = v;
-        if (o.due != null && o.due < v) o.due = v;
-      });
+      park(o, v);
     },
   );
 }
@@ -1683,13 +1951,8 @@ $('bclose').onclick = () => {
   close(find(sel).o);
 };
 $('blet').onclick = () => {
-  const f = find(sel);
   dl.close();
-  burst(f.o, 0);
-  if (focus === f.o.id) focus = f.p ? f.p.id : null;
-  change('Let go. It no longer needs you.', () => {
-    f.o.s = 'gone';
-  });
+  letGo(find(sel).o);
 };
 /* ---------- repeating loops ---------- */
 const dr = $('dRep');
@@ -1929,7 +2192,7 @@ function openAdd(id) {
   $('idea').hidden = !!f;
   $('txt').value = '';
   draft = null;
-  $('pv').textContent = '';
+  preview();
   $('dAdd').showModal();
 }
 const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -2011,10 +2274,45 @@ function preview() {
   walk(a, (o, p, l) => {
     const li = document.createElement('li');
     li.style.paddingLeft = l * 20 + 'px';
-    li.textContent = o.n + (o.rep ? ', ' + repText(o) : o.due != null ? ', ' + dueText(o) : '');
+    li.textContent = o.n;
+    const bits = [
+      o.rep ? 'Repeats ' + repText(o) + (addTo ? ', but not inside another loop' : '') : '',
+      !o.rep && o.due != null ? 'Due ' + dueText(o) + (o.due > day() ? ', ' + fmt(o.due) : '') : '',
+      o.c.length ? o.c.length + (o.c.length > 1 ? ' loops' : ' loop') + ' inside' : '',
+    ].filter(Boolean);
+    if (bits.length) {
+      const m = document.createElement('small');
+      m.textContent = bits.join('. ');
+      li.append(m);
+    }
     ul.append(li);
   });
-  $('pv').replaceChildren(ul);
+  const plain = a.length === 1 && !a[0].rep && a[0].due == null && !a[0].c.length;
+  $('pv').replaceChildren(...(a.length && !plain ? [ul] : []));
+  const t = $('txt').value;
+  $('try').replaceChildren(
+    ...[
+      ['by Friday', ' by Friday', !a.some((o) => o.due != null || o.rep)],
+      ['every other day', ' every other day', !addTo && !a.some((o) => o.due != null || o.rep)],
+      ['smaller loops inside', ': first step, next step', !/:/.test(t)],
+    ]
+      .filter((x) => x[2] && t.trim() && !t.includes('\n'))
+      .map(([label, add]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = '+ ' + label;
+        b.onclick = () => {
+          const x = $('txt'),
+            i = add[0] === ':' ? -1 : x.value.search(/:(?!\d)/),
+            v = x.value.trimEnd();
+          x.value = i < 0 ? v + add : v.slice(0, i) + add + v.slice(i);
+          x.oninput();
+          x.focus();
+          if (add[0] === ':') x.setSelectionRange(v.length + 2, x.value.length);
+        };
+        return b;
+      }),
+  );
 }
 $('txt').oninput = () => {
   draft = null;
@@ -2202,9 +2500,10 @@ $('skip').onclick = () => {
   toast("A new morning. A little of yesterday's flame carried over.", true);
   checkIn(true);
 };
-$('undo').onclick = () => {
+const undo = () => {
   if (undoS) {
-    S = JSON.parse(undoS);
+    const tips = S.tips;
+    S = { ...JSON.parse(undoS), tips };
     undoS = null;
     fill();
     paintTheme();
@@ -2212,7 +2511,10 @@ $('undo').onclick = () => {
     save();
     render();
   }
+};
+$('undo').onclick = () => {
   $('toast').hidden = true;
+  act ? act() : undo();
 };
 for (const b of document.querySelectorAll('[data-x]')) b.onclick = () => b.closest('dialog').close();
 for (const d of document.querySelectorAll('dialog'))
@@ -2232,16 +2534,115 @@ function three(id, a, cur, fn) {
     }),
   );
 }
+// A low day is when setting things down matters most, so offer it right here.
+function lighten(said) {
+  const box = $('enb'),
+    h = document.createElement('h3'),
+    p = document.createElement('p'),
+    ul = document.createElement('ul');
+  three('moods', ['Low', 'Okay', 'Good'], mood(), pick);
+  $('enp').textContent = 'Just two loops today. Overdue ones stop pulling harder until tomorrow.';
+  $('far').hidden = true;
+  box.hidden = false;
+  $('enx').textContent = 'Done';
+  h.textContent = 'Want to set something down?';
+  p.textContent = said || 'Parked loops stop pulling and come back when you say. Nothing is lost.';
+  p.setAttribute('role', 'status');
+  if (said) {
+    const u = document.createElement('button');
+    u.className = 'undo';
+    u.textContent = 'Undo';
+    u.onclick = () => {
+      $('toast').hidden = true;
+      undo();
+      lighten();
+    };
+    p.append(' ', u);
+  }
+  for (const o of roots()
+    .sort((a, b) => late(b) - late(a) || drain(b) - drain(a))
+    .slice(0, 3)) {
+    const li = document.createElement('li'),
+      b = document.createElement('b'),
+      r = document.createElement('div');
+    li.className = 'need';
+    b.textContent = o.n;
+    r.className = 'row';
+    for (const [t, f] of [
+      ['Park 3 days', () => (park(o, day() + 3), lighten(o.n + ' is parked until ' + fmt(o.wake) + '.'))],
+      [
+        'Until something happens',
+        () => {
+          const i = document.createElement('input'),
+            k = document.createElement('button'),
+            w = document.createElement('form');
+          w.className = 'inl';
+          i.placeholder = 'the quote arrives';
+          i.setAttribute('aria-label', 'Park ' + o.n + ' until');
+          k.textContent = 'Park';
+          w.append(i, k);
+          w.onsubmit = (e) => {
+            e.preventDefault();
+            const v = i.value.trim();
+            if (!v) return i.focus();
+            park(o, null, v);
+            lighten(o.n + ' is parked until ' + v + '.');
+          };
+          r.replaceWith(w);
+          i.focus();
+        },
+      ],
+      ['Let it go', () => (letGo(o), lighten('You let go of ' + o.n + '.'))],
+    ]) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.textContent = t;
+      x.setAttribute('aria-label', t + ': ' + o.n);
+      x.onclick = f;
+      r.append(x);
+    }
+    li.append(b, r);
+    ul.append(li);
+  }
+  box.replaceChildren(h, p, ul);
+}
+// The last seven check-ins. A missed day is left blank, not counted against you.
+function moodWeek() {
+  const d = day(),
+    m = S.moods || {},
+    a = [6, 5, 4, 3, 2, 1, 0].map((k) => [d - k, m[d - k] || 0]);
+  if (a.filter((x) => x[1]).length < 2) return null;
+  const box = document.createElement('div'),
+    h = document.createElement('h3'),
+    ol = document.createElement('ol');
+  h.textContent = 'Your week';
+  for (const [k, v] of a) {
+    const li = document.createElement('li'),
+      i = document.createElement('i'),
+      n = document.createElement('small');
+    i.style.height = v * 14 + 'px';
+    n.textContent = DN[new Date(k * DAY).getUTCDay()].slice(0, 3);
+    li.setAttribute('aria-label', n.textContent + ': ' + ['no check-in', 'low', 'okay', 'good'][v]);
+    li.append(i, n);
+    ol.append(li);
+  }
+  ol.className = 'week';
+  box.append(h, ol);
+  return box;
+}
+let pick = () => {};
 function checkIn(first) {
   if (first && mood()) return;
   const d = day();
-  three('moods', ['Low', 'Okay', 'Good'], mood(), (v) => {
+  pick = (v) => {
     S.mood = { d, v };
+    S.moods = Object.fromEntries([...Object.entries(S.moods || {}), [d, v]].slice(-60));
     save();
     render();
     surge = Math.max(surge, 0.1 * v);
     if (!still) wave = 3.2;
-    if (first) {
+    if (v === 1 && roots().length > 2) lighten();
+    else if (first) {
       $('dEn').close();
       toast(
         [
@@ -2252,7 +2653,8 @@ function checkIn(first) {
         ][v],
       );
     } else checkIn();
-  });
+  };
+  three('moods', ['Low', 'Okay', 'Good'], mood(), pick);
   $('enb').hidden = $('far').hidden = !!first;
   $('enx').textContent = first ? 'Not now' : 'Done';
   $('enp').textContent = first
@@ -2278,6 +2680,8 @@ function checkIn(first) {
       }
     });
     box.textContent = '';
+    const hist = moodWeek();
+    if (hist) box.append(hist);
     const h = document.createElement('h3');
     h.textContent = tot ? "What's pulling on you" : 'Nothing is pulling on you';
     box.append(h);
@@ -2334,6 +2738,12 @@ $('abfresh').onclick = () => {
   $('clr').onclick();
   $('toast').hidden = true;
   ab.close();
+};
+const startUI = () => $('slist').setAttribute('aria-pressed', !!S.list);
+$('slist').onclick = () => {
+  S.list = !S.list;
+  save(false);
+  startUI();
 };
 $('about').onclick = () => {
   ds.close();
@@ -2470,17 +2880,42 @@ $('dEnd').addEventListener('close', () => {
 });
 /* ---------- on-device helpers: voice, search by meaning, backup ---------- */
 const say = (t) => ($('sy').textContent = t);
+// Voice and search are separate, optional downloads that run in this browser.
+async function extras() {
+  for (const [id, type, name, first] of [
+    ['gv', 'transcribe', 'Voice', 'fmic'],
+    ['gs', 'embed', 'Search by meaning', 'fask'],
+  ]) {
+    const b = $(id),
+      done = () => {
+        b.textContent = name + ' is ready';
+        b.disabled = true;
+        $(first).hidden = true;
+      };
+    b.onclick = async () => {
+      b.disabled = true;
+      $('xtm').textContent = 'Getting ' + name.toLowerCase() + ' ready...';
+      try {
+        await prepare(type, (t) => ($('xtm').textContent = t));
+        $('xtm').textContent = name + ' now works without a connection.';
+        done();
+      } catch (e) {
+        console.error(e);
+        b.disabled = false;
+        $('xtm').textContent = name + " couldn't load. Check your connection and try again.";
+      }
+    };
+    $(first).hidden = type === 'transcribe' && !canRecord();
+    if (await prepared(type)) done();
+  }
+  $('extras').hidden = false;
+}
 function localBits() {
   startOffline();
   installUI($);
-  backupState().then((b) => {
-    say(b.text);
-    if (b.due && !S.smp && S.t.length) {
-      b.asked();
-      setTimeout(() => toast('Time for a backup. Settings, then Full backup.'), 2500);
-    }
-  });
+  backupState().then(say);
   if (oneFile) return;
+  extras();
   const go = $('ask'),
     ans = $('ans'),
     mic = $('mic');
@@ -2649,6 +3084,7 @@ $('set').onclick = () => {
   themeUI();
   $('impr').replaceChildren();
   $('xmsg').textContent = '';
+  startUI();
   ds.showModal();
   ds.firstElementChild.scrollTop = 0;
 };
@@ -2734,6 +3170,7 @@ function found(text, name) {
       render();
       done('Backup restored.');
     });
+  if (!S.smp && S.t.length) go('Back up mine first', () => $('xj').onclick());
   go('Cancel', () => box.replaceChildren());
   box.append(ul, row);
 }
@@ -2773,7 +3210,9 @@ async function out(name, text, type) {
 $('xj').onclick = async () => {
   if (!(await out('uppvind-backup.json', JSON.stringify(S, null, 1), 'application/json'))) return;
   await backedUp();
-  say((await backupState()).text);
+  say(await backupState());
+  S.unsaved = 0;
+  stash();
 };
 $('xc').onclick = () => out('uppvind-loops.csv', '\ufeff' + toCsv(S.t, repText), 'text/csv');
 $('xm').onclick = () => out('uppvind-loops.md', toMarkdown(S.t), 'text/markdown');
@@ -2838,7 +3277,12 @@ if (gl) {
 } else {
   render();
   $('loops').hidden = true;
-  $('sub').textContent = "This browser can't draw the river, so use Find to see your loops.";
+  $('lens').style.display = $('up').style.display = 'none';
+}
+if (S.list || !gl) {
+  rise(true);
+  lens = true;
+  render();
 }
 localBits();
 if (!S.about) about();

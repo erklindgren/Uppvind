@@ -27,6 +27,22 @@ function call(type, payload, onStatus, transfer = []) {
   });
 }
 
+/* ---------- get one ready ahead of time ---------- */
+export const prepare = (type, onStatus) => call(type, { warm: true }, onStatus);
+
+const FILES = {
+  transcribe: 'models/onnx-community/moonshine-tiny-ONNX/onnx/decoder_model_merged_quantized.onnx',
+  embed: 'models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx',
+};
+// True when sw.js has already kept it on this device.
+export async function prepared(type) {
+  try {
+    return !!(await caches.match(new URL(FILES[type], document.baseURI)));
+  } catch {
+    return false;
+  }
+}
+
 /* ---------- voice ---------- */
 export const canRecord = () =>
   !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.AudioContext);

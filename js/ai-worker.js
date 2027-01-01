@@ -60,7 +60,7 @@ self.onmessage = async ({ data }) => {
   const { id, type } = data;
   try {
     const model = await load(type, (status) => self.postMessage({ id, status }));
-    self.postMessage({ id, result: await run[type](model, data) });
+    self.postMessage({ id, result: data.warm ? true : await run[type](model, data) });
   } catch (e) {
     self.postMessage({ id, error: String(e?.message || e) });
   }

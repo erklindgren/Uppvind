@@ -22,7 +22,7 @@ An installed copy opens without a connection. Voice and search by meaning work o
 
 They stay in the browser, at the address, where you made them. That means:
 
-- **Nobody can recover them for you.** Use **Settings > Full backup** now and then. The app reminds you every two weeks.
+- **Nobody can recover them for you.** Use **Settings > Full backup** now and then. The app offers one after your first 10 closed loops, and before you import over your own.
 - **Each copy is separate.** The website, a Home Screen app, the one-file version and another computer don't share loops. Save a backup in one and import it in the other.
 - **Clearing the browser's site data deletes them.** Browsers can also clear sites you haven't opened for a while. Installing makes that less likely.
 
@@ -59,17 +59,18 @@ You can save a full backup, a spreadsheet, a checklist or a calendar of due date
 
 ## What's in here
 
-| File                          | What it does                                   |
-| ----------------------------- | ---------------------------------------------- |
-| `js/app.js`                   | The river, the loops and every screen          |
-| `js/theme.js`                 | Turns three colors into a full, readable theme |
-| `js/formats.js`               | Import and export                              |
-| `js/store.js`                 | The private database                           |
-| `js/ai.js`, `js/ai-worker.js` | Voice and search by meaning                    |
-| `js/device.js`                | Installing, and backup reminders               |
-| `sw.js`                       | Lets the app open offline                      |
-| `serve.mjs`                   | Runs it on your own computer                   |
-| `scripts/build.mjs`           | Builds the site and the downloads              |
+| File                          | What it does                                     |
+| ----------------------------- | ------------------------------------------------ |
+| `js/app.js`                   | The river, the loops and every screen            |
+| `js/energy.js`                | How loops and check-ins set the river's strength |
+| `js/theme.js`                 | Turns three colors into a full, readable theme   |
+| `js/formats.js`               | Import and export                                |
+| `js/store.js`                 | The private database                             |
+| `js/ai.js`, `js/ai-worker.js` | Voice and search by meaning                      |
+| `js/device.js`                | Installing, and backups                          |
+| `sw.js`                       | Lets the app open offline                        |
+| `serve.mjs`                   | Runs it on your own computer                     |
+| `scripts/build.mjs`           | Builds the site and the downloads                |
 
 The app is plain HTML, CSS and JavaScript. To work on it, run `npm start` in this folder and open <http://localhost:4747>. Voice and search by meaning need the models, so for those run `npm run build` and then `node _site/serve.mjs`.
 

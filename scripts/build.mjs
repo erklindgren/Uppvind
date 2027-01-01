@@ -84,6 +84,18 @@ if (withModels) {
     }
 }
 
+const mb = async (...files) =>
+  Math.round(
+    (await Promise.all(files.map(async (f) => (await stat(join(out, f))).size))).reduce((a, n) => a + n) /
+      1e6,
+  );
+if (withModels) {
+  const engine = ['vendor/transformers.min.js', 'vendor/ort.wasm'],
+    of = (name) => MODELS[name].files.filter((f) => f !== 'README.md').map((f) => join('models', name, f));
+  console.log('voice', await mb(...engine, ...of('onnx-community/moonshine-tiny-ONNX')), 'MB');
+  console.log('search', await mb(...engine, ...of('Xenova/all-MiniLM-L6-v2')), 'MB');
+}
+
 /* ---------- one file ---------- */
 const js = run('npx', [
   '--yes',

@@ -1,4 +1,4 @@
-// Installing on a device, and reminders to back up. Nothing here uses a server.
+// Installing on a device, and backups. Nothing here uses a server.
 import { read, write } from './store.js';
 
 // The one-file download sets this. It has no voice or search models inside.
@@ -61,29 +61,15 @@ export async function shareFile(name, text, type) {
   return true;
 }
 
-/* ---------- backup reminders ---------- */
+/* ---------- when the last backup was ---------- */
 const KEY = 'uppvind-backup';
-const EVERY = 14;
 const now = () => Math.floor(Date.now() / 864e5);
 
-export async function backedUp() {
-  await write(KEY, { last: now(), asked: now() });
-}
+export const backedUp = () => write(KEY, { last: now() });
 
-// Says when the last backup was, and whether to bring it up today.
 export async function backupState() {
-  const b = (await read(KEY)) || {};
-  if (b.asked === undefined) await write(KEY, { ...b, asked: now() });
-  const due = b.asked !== undefined && now() - b.asked >= EVERY;
-  const ago = b.last === undefined ? null : now() - b.last;
-  return {
-    due,
-    text:
-      ago === null
-        ? "You haven't saved a full backup yet."
-        : `Last full backup: ${ago < 1 ? 'today' : ago === 1 ? 'yesterday' : ago + ' days ago'}.`,
-    async asked() {
-      await write(KEY, { ...b, asked: now() });
-    },
-  };
+  const last = (await read(KEY))?.last;
+  if (last === undefined) return "You haven't saved a full backup yet.";
+  const ago = now() - last;
+  return `Last full backup: ${ago < 1 ? 'today' : ago === 1 ? 'yesterday' : ago + ' days ago'}.`;
 }

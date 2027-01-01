@@ -67,6 +67,15 @@
         </form>
         <button class="pill" id="spause">Pause</button><button class="pill" id="sdone">I'm finished</button>
       </div>
+      <div id="lens" role="group" aria-label="View from above" hidden>
+        <button id="lr">River</button><button id="ls">List</button>
+      </div>
+      <div id="sort" hidden></div>
+      <div id="none" hidden>
+        <p>Your river is running full. Add a loop to begin.</p>
+        <div class="row"><button id="nimp">Bring tasks in</button><button id="nsmp">Try samples</button></div>
+      </div>
+      <div id="hint" hidden><span id="htxt" role="status"></span><button id="hok">Got it</button></div>
       <div id="toast" hidden><span id="tmsg" aria-live="polite"></span><button id="undo">Undo</button></div>
       <nav>
         <button class="pill" id="blist">Find</button><button id="add">Add a loop</button
@@ -80,13 +89,11 @@
           ><span id="where">Goes into Today</span
           ><textarea id="txt" placeholder="Plan the party by Friday: send invites, order a cake"></textarea>
         </label>
-        <p>
-          A colon puts smaller loops inside. Add "every day" or "every other day" to make it repeat. Your
-          keyboard's microphone works here too.
-        </p>
-        <div id="pv"></div>
+        <div class="row" id="try"></div>
+        <div id="pv" aria-live="polite"></div>
         <button class="go" type="submit">Add it</button>
         <div class="row"><button type="button" id="mic" hidden>Speak</button></div>
+        <p id="fmic" class="first" hidden>Speak downloads 45 MB the first time, then works offline.</p>
         <div class="row">
           <button type="button" id="idea">Save as an idea</button><button type="button" data-x>Cancel</button>
         </div>
@@ -101,6 +108,18 @@
           <p>Focus on it for</p>
           <div class="row" id="foc"></div>
         </div>
+        <div id="pkb">
+          <p>Park it until</p>
+          <div class="row" id="park"></div>
+        </div>
+        <form id="fwh">
+          <label for="wh"
+            >Or park it until something happens<span class="inl"
+              ><input id="wh" placeholder="the quote arrives" autocomplete="off" /><button>Park</button></span
+            ></label
+          >
+        </form>
+        <div class="row"><button id="blet">Let it go</button></div>
         <div id="arb">
           <p>Life area</p>
           <div class="row" id="ar"></div>
@@ -113,20 +132,9 @@
         <label for="nt"
           >Where I left off<textarea id="nt" placeholder="Last thing done, next thing to do"></textarea>
         </label>
-        <div id="pkb">
-          <p>Park it until</p>
-          <div class="row" id="park"></div>
-        </div>
-        <form id="fwh">
-          <label for="wh"
-            >Or park it until something happens<span class="inl"
-              ><input id="wh" placeholder="the quote arrives" autocomplete="off" /><button>Park</button></span
-            ></label
-          >
-        </form>
         <div class="row">
           <button id="bin">Add a loop inside</button><button id="brep">Make it repeat</button
-          ><button id="blet">Let it go</button><button data-x>Done</button>
+          ><button data-x>Done</button>
         </div>
       </div>
     </dialog>
@@ -164,6 +172,9 @@
         <h2 id="h1l">Find a loop</h2>
         <label for="q">Search names and notes<input id="q" type="search" /></label
         ><button class="go" id="ask" hidden>Search by meaning</button>
+        <p id="fask" class="first" hidden>
+          Typing finds matching words. Search by meaning downloads 40 MB the first time.
+        </p>
         <p id="ans" aria-live="polite" hidden></p>
         <div id="res"></div>
         <div class="row"><button data-x>Done</button></div>
@@ -180,14 +191,27 @@
             Or download your own local copy for a computer. It opens in your browser and runs without this
             site.
           </p>
-          <div class="row">
-            <a href="downloads/uppvind.html" download>Local version</a
-            ><a href="downloads/uppvind.zip" download>Local version with voice (42 MB)</a>
-          </div>
+          <div class="row"><a href="downloads/uppvind.html" download>Local version</a></div>
           <p>
-            The first is one file: double-click it and go. The second adds voice and search by meaning, and
-            needs Node.js to run. To bring your loops along, save a full backup here and import it there.
+            One file: double-click it and go. It leaves out voice and search by meaning, which work here and
+            in the installed app. To bring your loops along, save a full backup here and import it there.
           </p>
+          <p>
+            Want to run your own server?
+            <a href="downloads/uppvind.zip" download>Get the files for hosting</a> (42 MB, for technical
+            people).
+          </p>
+        </div>
+        <div id="extras" hidden>
+          <h3>Optional extras</h3>
+          <p>
+            Each one loads by itself the first time you use it. Get one now if you'll be offline. They run on
+            your device, and nothing you say or type is sent anywhere.
+          </p>
+          <div class="row">
+            <button id="gv">Get voice (45 MB)</button><button id="gs">Get search by meaning (40 MB)</button>
+          </div>
+          <p id="xtm" aria-live="polite"></p>
         </div>
         <h3>Colors</h3>
         <div id="ths"></div>
@@ -196,6 +220,9 @@
           ><label for="cf">Flame<input type="color" id="cf" /></label
           ><label for="cl">Overdue<input type="color" id="cl" /></label>
         </div>
+        <h3>Prefer a list?</h3>
+        <p>See your loops as a plain list, grouped by what each one needs.</p>
+        <div class="row"><button id="slist" aria-pressed="false">Start in the list</button></div>
         <h3>Bring loops in</h3>
         <p>
           Moving from another device? Choose the full backup you saved there. From another app, export your
@@ -268,8 +295,8 @@
           <div>
             <dt>The river</dt>
             <dd>
-              Wide and fast when little is pulling on you, thinner when a lot is. Your daily check-in sets its
-              strength too.
+              Wide and fast when little is pulling on you, thinner when a lot is. A low check-in calms it, but
+              never counts against you on top of what's already open.
             </dd>
           </div>
           <div>
@@ -283,8 +310,9 @@
           <div>
             <dt>Overdue loops</dt>
             <dd>
-              They burn a different color, blue unless you change it in Settings, and pull harder each day.
-              Closing it, parking it or giving it a new date calms it.
+              They burn a different color, blue unless you change it in Settings, and pull a bit harder each
+              day, for up to a week. On a low energy day that extra pull pauses. Closing it, parking it or
+              giving it a new date calms it.
             </dd>
           </div>
           <div>
@@ -294,8 +322,15 @@
           <div>
             <dt>Rise up</dt>
             <dd>
-              See every open loop from above. Scroll down for your past: each closed loop flows back in, and
-              the river grows as you near today.
+              See every open loop from above. Choose List to group them by what each one needs. Scroll down
+              for your past: each closed loop flows back in, and the river grows as you near today.
+            </dd>
+          </div>
+          <div>
+            <dt>Keyboard</dt>
+            <dd>
+              N adds a loop, / finds one, L opens the list and T returns to today. With a loop selected, C
+              closes it and P parks it. The up and down arrows travel the river.
             </dd>
           </div>
         </dl>
