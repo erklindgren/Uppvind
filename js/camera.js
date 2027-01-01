@@ -101,6 +101,13 @@ export function makeCamera() {
       if (d < 0.12) return null;
       return [W / 2 + (f * Math.sin(a) * Math.cos(al)) / d, h0 + (f * (dn * cp - fw * sp)) / d];
     },
+    // The direction in the sky behind a spot on screen: the reverse of dir.
+    from(x, y) {
+      const X = (x - W / 2) / f,
+        Y = (y - h0) / f,
+        fw = cp - Y * sp;
+      return { az: turn + Math.atan2(X, fw), al: Math.atan2(-(sp + Y * cp), Math.hypot(X, fw)) };
+    },
     // The direction you're looking in at a point along the horizon.
     az: (x) => turn + Math.atan(((x - W / 2) * cp) / f),
     // For the ground shader.

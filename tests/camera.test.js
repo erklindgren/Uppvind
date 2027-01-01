@@ -95,3 +95,17 @@ test('a flight starts where you are and lands where you asked', () => {
   near(go.at(0).s, a.s, 1e-9);
   assert.deepEqual(go.at(1), to);
 });
+
+test('a spot in the sky keeps its direction, wherever you turn', () => {
+  for (const [a, b] of [
+    [0, 0],
+    [1.2, -0.3],
+    [-2.9, -0.8],
+  ]) {
+    cam.aim(a, b);
+    const q = cam.from(310, 90),
+      p = cam.dir(q.az, q.al);
+    near(p[0], 310, 1e-6);
+    near(p[1], 90, 1e-6);
+  }
+});

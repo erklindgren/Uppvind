@@ -772,10 +772,11 @@ export function wireIdeas(api, sky) {
   function write(kind, x, y) {
     done();
     const v = sky.view,
-      y2 = matchMedia('(pointer: coarse)').matches ? sky.clearOf(y) : y,
+      ridden = !sky.on,
+      y2 = !ridden && matchMedia('(pointer: coarse)').matches ? sky.clearOf(y) : y,
       q = $('quick');
     // Kept in the board's own terms, so it lands where you tapped even if the view slides.
-    spot = { kind, x, y, v, slid: y2 !== y };
+    spot = { kind, x, y, v, slid: y2 !== y, ridden };
     since = performance.now();
     q.className = kind;
     q.hidden = false;
@@ -798,7 +799,8 @@ export function wireIdeas(api, sky) {
     if (!keep || !t) return;
     if (s.kind === 'star') {
       const i = readIdea(t.replace(/\s*\n\s*/g, ' '));
-      if (i) sky.drawAt({ ...i, k: i.u ? 'link' : 'idea' }, s.x, s.y, s.v);
+      const o = i && { ...i, k: i.u ? 'link' : 'idea' };
+      if (o) s.ridden ? sky.addAbove(o, s.x, s.y) : sky.drawAt(o, s.x, s.y, s.v);
       return;
     }
     const n = t.slice(0, 1200),
@@ -826,11 +828,11 @@ export function wireIdeas(api, sky) {
   // A tap's late mouse events would take the focus straight back. And phones only
   // bring up the keyboard for a focus that comes from the tap itself.
   let since = 0;
-  $('skyb').addEventListener(
+  $('stage').addEventListener(
     'mousedown',
-    (ev) => spot && performance.now() - since < 700 && ev.preventDefault(),
+    (ev) => spot && performance.now() - since < 700 && !ev.target.closest('#quick') && ev.preventDefault(),
   );
-  $('skyb').addEventListener('click', () => spot && $('qin').focus({ preventScroll: true }));
+  $('stage').addEventListener('click', () => spot && $('qin').focus({ preventScroll: true }));
   $('qin').onblur = () => done();
   $('quick').onsubmit = (ev) => {
     ev.preventDefault();
@@ -881,5 +883,5 @@ export function wireIdeas(api, sky) {
   $('sbjoin').onclick = () => sky.connectFrom(sky.sel.s);
   $('sbriv').onclick = () => sky.toRiver(sky.sel);
   $('sbx').onclick = () => sky.pick(null);
-  return { capture, details };
+  return { capture, details, write };
 }

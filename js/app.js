@@ -2301,7 +2301,7 @@ function tip() {
     $('htxt').textContent = {
       hold: 'Press and hold a single loop to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
-      sky: 'Those are your ideas. Pinch one open to zoom in, and keep going.',
+      sky: 'Those are your ideas. Pinch one open to go in, or double-tap the sky to add one.',
       look: 'Drag sideways to look around. Drag the sky to look up or down.',
       rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
@@ -2345,6 +2345,26 @@ let toNow = false,
   stopHold = null;
 const pts = new Map(),
   stg = $('stage');
+// Twice on the sky over the river writes an idea there.
+let lastTap = { t: 0, x: 0, y: 0 };
+function twiceAbove(e) {
+  const r = stg.getBoundingClientRect(),
+    x = e.clientX - r.left,
+    y = e.clientY - r.top;
+  if (
+    e.button ||
+    up ||
+    focus ||
+    S.ses ||
+    sky.on ||
+    y > eye.horizon - 6 ||
+    e.target.closest?.('button,a,input,textarea')
+  )
+    return;
+  const again = e.timeStamp - lastTap.t < 500 && Math.hypot(x - lastTap.x, y - lastTap.y) < 26;
+  lastTap = { t: again ? 0 : e.timeStamp, x, y };
+  if (again) ideas.write('star', x, y);
+}
 let squeeze = 0,
   squeezed = 0,
   calmUntil = 0;
@@ -2366,7 +2386,8 @@ stg.addEventListener(
   'pointerdown',
   (e) => {
     moved = false;
-    if (e.target.closest('header,nav,#sbar,#toast,#hint,#sort,#lens,#skh,#skbar,#sknav') || sky.on) return;
+    if (e.target.closest('header,nav,#sbar,#toast,#hint,#sort,#lens,#skh,#skbar,#sknav,#quick') || sky.on)
+      return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     // One finger on a constellation belongs to it. Two anywhere are a pinch.
     if (pts.size === 1 && e.target.closest('#skyb .cn')) return;
@@ -2504,7 +2525,8 @@ addEventListener('pointermove', (e) => {
 });
 for (const n of ['pointerup', 'pointercancel'])
   addEventListener(n, (e) => {
-    pts.delete(e.pointerId);
+    const had = pts.delete(e.pointerId);
+    if (n === 'pointerup' && had && !pts.size && drag && !drag.pinch && !moved) twiceAbove(e);
     if (!pts.size) {
       drag = null;
       if (still && moved) frame(0.016);

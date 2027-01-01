@@ -74,10 +74,15 @@ export function makeSky(api) {
       if (g.sk != null) held.add(g.sk);
     }
     const now = Date.now(),
-      homeless = k.g.filter((g) => g.sk == null).sort((a, b) => glow(b.seen, now) - glow(a.seen, now));
+      homeless = k.g
+        .filter((g) => g.sk == null && !g.spot)
+        .sort((a, b) => glow(b.seen, now) - glow(a.seen, now));
     for (const g of homeless) {
       let i = 0;
-      while (held.has(i)) i++;
+      // Not where someone has already put one by hand.
+      const near = (q) =>
+        k.g.some((o) => o.spot && Math.abs(o.spot.az - q.az) < 0.2 && Math.abs(o.spot.al - q.al) < 0.13);
+      while (held.has(i) || (i < 200 && near(skySpot(i)))) i++;
       held.add((g.sk = i));
     }
     if (homeless.length) setTimeout(api.stash);
@@ -205,7 +210,7 @@ export function makeSky(api) {
       out = new Map();
     for (const g of sky().g) {
       if (!everything(g.id).length) continue;
-      const q = skySpot(g.sk ?? 0),
+      const q = g.spot || skySpot(g.sk ?? 0),
         v = api.eye.dir(q.az, q.al),
         m = middle(g.id, true),
         size = Math.max(44, q.big * api.eye.uniforms.f);
@@ -838,6 +843,38 @@ export function makeSky(api) {
     api.learn('canvas');
     again();
     return s;
+  }
+  // The same from the ride: a new idea right where you tapped the sky. Close to a
+  // constellation it joins it. Anywhere else it starts one, and that's its place.
+  function addAbove(o, x, y) {
+    const t = nearby(x, y),
+      s = fresh({ ...o, fix: 1 });
+    api.change(t ? 'Added to ' + group(t.g).n + '.' : 'A new star in your sky.', () => {
+      if (t) {
+        const r = ride.get(t.g),
+          g = group(t.g);
+        s.g = g.id;
+        s.x = Math.round((x - r.x) / r.s + r.mx);
+        s.y = Math.round((y - r.y) / r.s + r.my);
+        g.seen = Date.now();
+        sky().s.push(s);
+        const own = sky().s.filter((q) => q.g === g.id && q.p == null && !BOARD.has(q.k));
+        if (g.auto && own.length < 4) g.n = nameFor(own);
+      } else {
+        const g = { id: api.nid(), n: nameFor([s]), at: Date.now(), seen: Date.now(), auto: 1 },
+          q = api.eye.from(x, y);
+        q.az = Math.atan2(Math.sin(q.az), Math.cos(q.az));
+        g.spot = { ...q, al: Math.max(0.06, q.al), big: 0.145 };
+        s.g = g.id;
+        s.x = s.y = 0;
+        [g.x, g.y] = patch(taken(), [s]);
+        sky().g.push(g);
+        sky().s.push(s);
+      }
+    });
+    sync();
+    api.learn('canvas');
+    again();
   }
   let arriving = 0;
   function wheelIn(x, y) {
@@ -1579,6 +1616,7 @@ export function makeSky(api) {
     clearOf,
     slideBack,
     drawAt,
+    addAbove,
     wire(f) {
       onPlace = f.place;
       onEdit = f.edit;
