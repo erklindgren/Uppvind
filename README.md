@@ -10,7 +10,7 @@ Drag sideways to circle the river, or drag the sky to look up or from overhead. 
 
 **[Try the live demo](https://erklindgren.github.io/Uppvind/)**. It opens with sample loops to play with. Choose **Start fresh** when you want it for real.
 
-Above the river is a sky for ideas you haven't committed to. Related ones gather into constellations by tag, shared words or meaning. Each constellation keeps its own place, so you can learn where things are. Hold one to fly in, and keep zooming: each star can hold more stars, photos, scans, sketches, videos, links, sticky notes, tables and flowcharts, with no limit to how deep you go. Drag a star, or a whole constellation, down to the river to make it a loop. It burns while the loop is open and turns gold when you close it.
+Above the river is a sky for ideas you haven't committed to. Related ones gather into constellations by tag, shared words or meaning. Each constellation keeps its own place, so you can learn where things are. Pinch one open and keep going: each star can hold more stars, photos, scans, sketches, videos, links, sticky notes, tables and flowcharts, with no limit to how deep you go. Drag a star, or a whole constellation, down to the river to make it a loop. It burns while the loop is open and turns gold when you close it.
 
 ## Choose how it looks
 
@@ -23,9 +23,10 @@ Above the river is a sky for ideas you haven't committed to. Related ones gather
 | Travel ahead or back      | Drag the river down or up        | Drag, or scroll                            | Up and Down           |
 | Look around               | Drag sideways                    | Drag or scroll sideways                    | Left and Right        |
 | Look up, or from overhead | Drag the sky, or use two fingers | Right-click drag, or Shift while scrolling | Shift with Up or Down |
+| Go inside a loop          | Pinch it open, or tap it         | Click it                                   | Enter                 |
 | Return to today           | Tap **Face ahead** or **To now** | Same                                       | T                     |
 | See everything from above | Pinch, or tap the cloud          | Click the cloud                            | L opens the list      |
-| Open the sky              | Hold a constellation             | Same                                       | S                     |
+| Zoom into the stars       | Pinch one open, or hold it       | Same                                       | S                     |
 
 ## Get it on your device
 

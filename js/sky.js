@@ -725,6 +725,40 @@ export function makeSky(api) {
     fly(t);
     api.stash();
   }
+  // A pinch that began in the ride opens the sky and keeps going. fingers: id to [x, y].
+  function pinchIn(fingers, x, y) {
+    let t = null,
+      d = 1;
+    for (const [id, r] of ride) {
+      const q = Math.hypot(r.x - x, r.y - y) / Math.max(70, r.size * 0.8);
+      if (r.a > 0.2 && q < d) [d, t] = [q, { g: id }];
+    }
+    letGo();
+    open(t);
+    // The fingers have it from here, not the usual flight.
+    Object.assign(cam, view(t));
+    const q = t && ride.get(t.g);
+    if (q) {
+      // Start at exactly the size and place it had in the ride, so nothing jumps.
+      const g = group(t.g);
+      Object.assign(cam, { f: null, s: q.s });
+      cam.x = g.x + q.mx + (W / 2 - q.x) / q.s;
+      cam.y = g.y + q.my + (midY() - q.y) / q.s;
+    }
+    to = null;
+    const r = box.getBoundingClientRect();
+    for (const [id, p] of fingers) pts.set(id, [p[0] - r.left, p[1] - r.top]);
+    startPinch();
+    // What's under the fingers slides to the middle as it grows.
+    Object.assign(pinch, {
+      k: 1,
+      in: q ? [W / 2 - x, midY() - y] : null,
+      sx: q ? 0 : W / 2 - x,
+      sy: q ? 0 : midY() - y,
+    });
+    api.learn('sky');
+    again();
+  }
   function close() {
     if (!on) return;
     on = false;
@@ -798,19 +832,25 @@ export function makeSky(api) {
     const b = ev.target.closest?.('[data-s],[data-g]');
     return b ? (b.dataset.s ? { s: +b.dataset.s } : { g: +b.dataset.g }) : null;
   };
+  function startPinch() {
+    const [a, b] = [...pts.values()];
+    letGo(true);
+    to = null;
+    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+  }
+  function letGo(keep) {
+    clearTimeout(held);
+    press = null;
+    if (drag) drop(null);
+    if (!keep) pts.clear();
+  }
   const river = (y) => (on ? y > H - 92 : y > hz + 36);
   box.addEventListener('pointerdown', (ev) => {
     if (ev.button) return;
     const [x, y] = where(ev);
     pts.set(ev.pointerId, [x, y]);
     clearTimeout(held);
-    if (pts.size === 2 && on) {
-      const [a, b] = [...pts.values()];
-      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
-      if (drag) drop(null);
-      press = null;
-      return;
-    }
+    if (pts.size === 2 && on) return startPinch();
     press = { t: thing(ev), x, y, lx: x, ly: y, moved: false };
     to = null;
     if (press.t)
@@ -833,8 +873,17 @@ export function makeSky(api) {
         my = (a[1] + b[1]) / 2;
       cam.x -= (mx - pinch.x) / cam.s;
       cam.y -= (my - pinch.y) / cam.s;
-      zoom(d / pinch.d, mx, my);
-      pinch = { d, x: mx, y: my };
+      let { sx = 0, sy = 0, k = 1 } = pinch;
+      zoom(d / pinch.d, mx + sx, my + sy);
+      k *= d / pinch.d;
+      if (pinch.in) {
+        const f = Math.max(0, Math.min(1, Math.log(k) / Math.log(3)));
+        cam.x -= (pinch.in[0] * f - sx) / cam.s;
+        cam.y -= (pinch.in[1] * f - sy) / cam.s;
+        [sx, sy] = [pinch.in[0] * f, pinch.in[1] * f];
+      }
+      pinch = { ...pinch, d, x: mx, y: my, sx, sy, k };
+      nowIn();
       return again();
     }
     if (!press || press.done) return;
@@ -962,11 +1011,15 @@ export function makeSky(api) {
   function settle() {
     if (!on) return;
     if (cam.f == null && cam.s < view(null).s * 0.55) return close();
+    nowIn();
+    again();
+  }
+  function nowIn() {
     let best = null,
       d = 1e9;
     for (const n of nodes) {
       const q = Math.hypot(n.x - W / 2, n.y - midY());
-      if (n.sc > 2.4 && q < d && q < n.sc * 40) [d, best] = [q, { s: n.s.id }];
+      if (n.sc > 2.4 && q < d && q < n.sc * 62) [d, best] = [q, { s: n.s.id }];
     }
     const o = wide();
     if (!best)
@@ -975,9 +1028,9 @@ export function makeSky(api) {
           q = Math.hypot((g.x + m.x - o.x) * o.s, (g.y + m.y - o.y) * o.s);
         if (m.r * o.s > W * 0.24 && q < d && q < m.r * o.s) [d, best] = [q, { g: g.id }];
       }
+    if (best?.s === at?.s && best?.g === at?.g) return;
     at = best;
     ui();
-    again();
   }
   function tap(t) {
     if (!on) {
@@ -1350,6 +1403,8 @@ export function makeSky(api) {
     draw,
     sync,
     open,
+    pinchIn,
+    letGo,
     close,
     back,
     fly,

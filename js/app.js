@@ -2189,7 +2189,7 @@ function tip() {
     $('htxt').textContent = {
       hold: 'Press and hold a single flame to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
-      sky: 'Those are your ideas. Tap a constellation for its name, or hold it to fly in.',
+      sky: 'Those are your ideas. Pinch one open to zoom in, and keep going.',
       look: 'Drag sideways to look around. Drag the sky to look up or down.',
       rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
@@ -2233,13 +2233,26 @@ let toNow = false,
   stopHold = null;
 const pts = new Map(),
   stg = $('stage');
+// The loop with something inside it that's under, or close to, a spot on screen.
+function loopAt(x, y) {
+  let best = null,
+    d = 1.7;
+  for (const o of shown()) {
+    const a = A.get(o.id);
+    if (!a || a.off || a.sx == null || !kids(o).length) continue;
+    const q = Math.hypot(a.sx * cam.s + cam.x - x, a.sy * cam.s + cam.y - y) / Math.max(40, a.sR * cam.s);
+    if (q < d) [d, best] = [q, o];
+  }
+  return best;
+}
 stg.addEventListener(
   'pointerdown',
   (e) => {
     moved = false;
-    if (e.target.closest('header,nav,#sbar,#toast,#hint,#sort,#lens,#skyb .cn,#skh,#skbar,#sknav') || sky.on)
-      return;
+    if (e.target.closest('header,nav,#sbar,#toast,#hint,#sort,#lens,#skh,#skbar,#sknav') || sky.on) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
+    // One finger on a constellation belongs to it. Two anywhere are a pinch.
+    if (pts.size === 1 && e.target.closest('#skyb .cn')) return;
     vel = 0;
     glide = false;
     if (pts.size === 2) {
@@ -2252,6 +2265,8 @@ stg.addEventListener(
       drag.y0 = drag.y;
       drag.x0 = drag.x;
       stopHold?.();
+      sky.letGo();
+      e.stopPropagation();
     } else if (!focus && !S.ses) {
       av = 0;
       toNow = false;
@@ -2293,15 +2308,39 @@ addEventListener('pointermove', (e) => {
       return;
     }
     [drag.x, drag.y] = [x, y];
-    if (k < 0.78 || k > 1.28) {
+    if (S.ses) return;
+    const r = stg.getBoundingClientRect(),
+      px = x - r.left,
+      py = y - r.top;
+    // Spread over the sky, and the same pinch carries on into the stars.
+    if (k > 1.12 && !up && !focus && py < eye.horizon) {
       moved = true;
       drag = null;
+      return sky.pinchIn(pts, px, py);
+    }
+    if (k < 0.78 || k > 1.28) {
+      moved = true;
+      // Keep going without lifting, and it counts again from here.
+      drag.pinch *= k;
       if (k < 1 && focus) {
+        drag.left = true;
         const f = find(focus);
         focus = f && f.p ? f.p.id : null;
         render();
-      } else if (k < 1) rise(true);
-      else if (up) rise(false);
+      } else if (k < 1) {
+        // Coming out of a loop stops at the river. Another pinch rises above it.
+        if (!drag.left) rise(true);
+        drag = null;
+      } else if (up) {
+        drag = null;
+        rise(false);
+      } else {
+        const o = loopAt(px, py);
+        if (o) {
+          focus = o.id;
+          render();
+        }
+      }
     }
     return;
   }
