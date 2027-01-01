@@ -930,8 +930,12 @@ input[type='color'] {
 .week i {
   align-self: end;
   width: 18px;
-  border-radius: 9px;
-  background: var(--hot);
+  border-radius: 6px;
+  border: 1.5px solid var(--dim);
+  background: linear-gradient(0deg, var(--hot) var(--f, 0%), #0000 0);
+}
+.week i:not([style]) {
+  border: 0;
 }
 .week small {
   color: var(--dim);
@@ -1637,4 +1641,39 @@ select {
 }
 .brand img {
   border-radius: 14px;
+}
+
+/* ---------- capacity and throughput ---------- */
+.gauge {
+  display: grid;
+  gap: 10px;
+}
+.gauge p,
+.gauge h3 {
+  margin: 0;
+}
+.gauge p {
+  color: var(--ink);
+}
+.gauge small {
+  color: var(--dim);
+}
+.chan {
+  justify-self: center;
+  height: 34px;
+  padding: 4px;
+  border: solid var(--b1);
+  border-width: 0 5px 5px;
+  border-radius: 0 0 16px 16px;
+  background: color-mix(in srgb, var(--bg) 70%, #000);
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  transition: width 0.5s;
+}
+.chan i {
+  height: 24px;
+  border-radius: 8px 8px 10px 10px;
+  background: linear-gradient(90deg, var(--b1), var(--b2) 22%, var(--hot) 50%, var(--b2) 78%, var(--b1));
+  transition: width 0.5s;
 }

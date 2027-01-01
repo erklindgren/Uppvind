@@ -2,6 +2,8 @@
 
 A project tracker that shows your energy as a river of flame. _Uppvind_ is Swedish for updraft: the rising air that lifts you and keeps a fire fed.
 
+The river runs in a channel. The channel is your capacity: how much room today has. The fire is your throughput: how much is really moving through it. They change for different reasons, so you can tell a small day from a drained one.
+
 Every unfinished task is a loop of fire that forks off the river and feeds on it. Close the loop and that flame flows back to you. Big loops hold smaller ones. Overdue loops burn a different color and pull harder. Drag the river to travel ahead to what's coming, or back through what you've closed. Rise up to see it all from above, or open the calendar to see what's due and how full each day is.
 
 **[Try the live demo](https://erklindgren.github.io/Uppvind/)**. It opens with sample loops to play with. Choose **Start fresh** when you want it for real.

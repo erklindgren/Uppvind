@@ -6,7 +6,7 @@ import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
 import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
 import { canRecord, embed, prepare, prepared, record, searchByMeaning } from './ai.js';
-import { along, pull, river } from './energy.js';
+import { along, capacity, pull, reading, river, spaceFor } from './energy.js';
 import { booked, hasEvents, readCalendar, unzip } from './calendar.js';
 import { backedUp, backupState, installUI, oneFile, shareFile, startOffline } from './device.js';
 
@@ -329,7 +329,7 @@ const rootOf = (id) => {
   return f && f.o;
 };
 // Calendar events are time that's already taken, not unfinished business. They
-// never drain the river. A full day just puts fewer loops in front of you.
+// never drain the river. A full day narrows its channel and shows fewer loops.
 let busyKey = null,
   busyMin = 0;
 const events = (d) =>
@@ -345,8 +345,13 @@ function busy() {
 const hours = (m) => (m < 60 ? m + ' min' : Math.round(m / 30) / 2 + ' h');
 const limit = () => {
   const n = Math.min(5, [5, 2, 4, 5][mood()] + (inFlow() ? 1 : 0));
-  return busy() >= 240 ? Math.max(2, n - (busy() >= 360 ? 2 : 1)) : n;
+  const x = space();
+  return x <= 0.8 ? Math.max(2, n - (x <= 0.7 ? 2 : 1)) : n;
 };
+// How much room today has. Your own word wins over the calendar's guess.
+const ROOM = [0, 0.65, 1, 1.2];
+const space = () => (S.room?.d === day() ? ROOM[S.room.v] : spaceFor(busy()));
+const channel = () => capacity({ mood: mood(), space: space() });
 let up = false,
   vw = 0,
   scr = 0,
@@ -385,6 +390,7 @@ const flow = () =>
     mood: mood(),
     load: S.t.filter((o) => o.s === 'open' && !o.rep).reduce((s, o) => s + drain(o), 0),
     carried: S.carry + S.gain,
+    space: space(),
     boost: (inFlow() ? 1.14 : 1) * (S.ses && S.ses.end ? 1.12 : 1),
   });
 function dawn() {
@@ -457,6 +463,9 @@ vec3 hue(vec3 f,vec3 m,vec3 l,float o){return o<.5?mix(f,m,o*2.):mix(m,l,o*2.-1.
 vec3 ramp(float x,float o){vec3 a=hue(rf[0],rm[0],rl[0],o),b=hue(rf[1],rm[1],rl[1],o),c=hue(rf[2],rm[2],rl[2],o),d=hue(rf[3],rm[3],rl[3],o);
 vec3 m=mix(a,b,smoothstep(.0,.28,x));m=mix(m,c,smoothstep(.22,.55,x));m=mix(m,d,smoothstep(.5,.85,x));return mix(m,vec3(1.,.97,.88),smoothstep(.85,1.25,x));}
 void main(){float e=1.-abs(v.y);
+if(q.x>2.5){float b=e*(1.+.16*(n(vec2(v.x*2.6+q.w,v.y*2.))-.5)),r=n(vec2(v.x*5.,v.y*9.+q.w)),w=smoothstep(0.,.05,b)*(1.-smoothstep(.1,.2,b)),i=smoothstep(.06,.2,b),s=smoothstep(.2,.62,b);
+vec3 k=mix(rf[0],rf[1],.35+.5*r)*(.5+.75*q.y)*w+rf[1]*(.05+.1*s)*i*(.6+.8*r);if(lt>.5){float a=(w*.55+i*.2)*q.z;gl_FragColor=vec4(mix(rf[1],rf[0],r)*a,a);return;}
+float a=max(w*.9,i*.72)*q.z;gl_FragColor=vec4(k*q.z,a);return;}
 if(q.x>1.5){float d=1.-length(v);if(d<0.)discard;float a=d*d*q.z;gl_FragColor=vec4(ramp(mix(.8,.5,lt),q.y)*a,a*lt);return;}
 if(q.x>.5){float a=e*e*q.z;gl_FragColor=vec4(ramp(.3,q.y)*a,0.);return;}
 float riv=step(.1,q.x),sp=mix(1.75,2.9,riv),c=v.x-t*sp;
@@ -682,6 +691,12 @@ function bed(y) {
 }
 const uAt = (y) => (4.2 * (H - hz)) / (y - hz + 0.05 * H) + ((ss() * (H - y + scr)) / H) * 6 + adv * 1.5;
 // steady leaves the heartbeat out, for placing loops so they don't jitter.
+// Half the channel's width. The river is measured the same way, so the gap
+// between them is true: room you have that isn't carrying fire.
+let ch = 1;
+const unit = (y) =>
+  U * 0.25 * (1 + 0.2 * calm.k) * Math.pow(Math.max(0, (y - hz) / (H - hz)), 1.2) * (1 - 0.42 * ss());
+const cw = (y) => 2.5 + unit(y) * ch * 1.06;
 const rw = (y, steady) => {
   const uu = uAt(y),
     bu =
@@ -689,22 +704,19 @@ const rw = (y, steady) => {
       0.07 * Math.sin(uu * 1.9 - T * 5.5) +
       0.05 * Math.sin(uu * 3.7 - T * 8.3) +
       (wave > 0 ? 0.42 * Math.exp(-Math.pow((uu - wave) * 0.5, 2)) : 0);
-  const p = Math.max(0, (y - hz) / (H - hz));
-  return (
-    (1.5 +
-      U *
-        0.25 *
-        (1 + 0.26 * calm.k) *
-        Math.pow(p, 1.2) *
-        (1 - 0.42 * ss()) *
-        (ss() && y > todayY() - 60
-          ? 1 + (fuel(y - todayY()) - 1) * ss()
-          : !up && adv < 0
-            ? fuelRide(y)
-            : 1)) *
-    (fl + surge * 0.45) *
-    bu
-  );
+  const now = adv >= 0 && ss() < 0.02,
+    w =
+      (1.5 +
+        unit(y) *
+          (ss() && y > todayY() - 60
+            ? 1 + (fuel(y - todayY()) - 1) * ss()
+            : !up && adv < 0
+              ? fuelRide(y)
+              : 1)) *
+      (fl + surge * 0.45) *
+      bu;
+  // Swells run up to the banks. Only flow lifts the river over them.
+  return now && wave <= 0 ? Math.min(w, cw(y) * Math.max(1, fl / ch)) : w;
 };
 /* tongues that peel off the banks and embers that ride ahead */
 const emb = Array.from({ length: 30 }, (_, i) => ({
@@ -879,7 +891,9 @@ function layout(d) {
     const X =
       W / 2 +
       bend[i] * U +
-      g * (rw(y, true) + R * (1.5 + 0.35 * Math.max(0, Math.min(PX(i) - adv, 4)) * (1 - ss())));
+      g *
+        (Math.max(rw(y, true), cw(y) * 0.9) +
+          R * (1.5 + 0.35 * Math.max(0, Math.min(PX(i) - adv, 4)) * (1 - ss())));
     if (mv && a.x != null && a.sl === i) {
       a.x = X;
       a.y = y;
@@ -1016,6 +1030,7 @@ function burnFrame(d) {
   layout(d);
   const f = flow();
   fl = still ? f : fl + (f - fl) * Math.min(1, d * 1.8);
+  ch = still ? channel() : ch + (channel() - ch) * Math.min(1, d * 1.4);
   surge *= Math.exp(-d * 1.25);
   if (wave > 0) {
     wave += d * (7 + wave * 0.9);
@@ -1047,6 +1062,16 @@ function burnFrame(d) {
     cam.y = H / 2 - ny * cam.s;
   }
   nV = 0;
+  const bedA = (1 - ss()) * Math.max(0, Math.min(1, 1 + adv));
+  if (bedA > 0.02) {
+    const bd = [];
+    for (let i = 0; i <= 90; i++) {
+      const p = i / 90,
+        y = hz + (H * 1.06 - hz) * Math.pow(p, 1.35);
+      bd.push([mid(y), y, cw(y) * 1.16 + 1.5, uAt(y)]);
+    }
+    ribbon(bd, 3, Math.min(1, fl / ch), bedA, 4.7);
+  }
   const rv = [];
   for (let i = 0; i <= 110; i++) {
     const p = i / 110,
@@ -1290,7 +1315,17 @@ function daily(o) {
   save();
   render();
 }
+// Each day's room and fire, kept so the week can be looked back on.
+function note() {
+  const d = day(),
+    v = [Math.round(channel() * 100), Math.round(Math.min(flow(), channel()) * 100)],
+    was = S.days?.[d];
+  if (!mood() || (was && was[0] === v[0] && was[1] === v[1])) return;
+  S.days = Object.fromEntries([...Object.entries(S.days || {}).filter(([k]) => +k !== d), [d, v]].slice(-60));
+  stash();
+}
 function render() {
+  note();
   strip();
   sky.sync();
   const f = focus && find(focus);
@@ -3241,11 +3276,68 @@ function lighten(said) {
   }
   box.replaceChildren(h, p, ul);
 }
-// The last seven check-ins. A missed day is left blank, not counted against you.
+// A slice across the river: the channel is today's room, the fire is what's moving.
+function gauge() {
+  const box = document.createElement('div'),
+    c = document.createElement('div'),
+    f = document.createElement('i'),
+    p = document.createElement('p'),
+    h = document.createElement('h3'),
+    r = document.createElement('div'),
+    w = document.createElement('small'),
+    room = channel(),
+    fill = flow() / room,
+    mine = S.room?.d === day();
+  box.className = 'gauge';
+  c.className = 'chan';
+  c.style.width = Math.min(100, (room / 1.5) * 100) + '%';
+  f.style.width = Math.min(108, fill * 100) + '%';
+  c.setAttribute('role', 'img');
+  c.setAttribute(
+    'aria-label',
+    'Your channel is ' +
+      Math.round((room / 1.1) * 100) +
+      '% of a usual day, and fire fills ' +
+      Math.round(Math.min(1, fill) * 100) +
+      '% of it',
+  );
+  c.append(f);
+  p.textContent = inFlow()
+    ? 'You got lost in something today, so the fire is running over its banks.'
+    : reading(room, fill);
+  h.textContent = 'Room today';
+  r.className = 'three';
+  r.id = 'room';
+  const x = space(),
+    cur = mine ? S.room.v : x <= 0.8 ? 1 : 2;
+  ['Tight', 'Usual', 'Wide open'].forEach((t, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t;
+    b.setAttribute('aria-pressed', cur === i + 1);
+    b.onclick = () => {
+      S.room = mine && S.room.v === i + 1 ? null : { d: day(), v: i + 1 };
+      save();
+      render();
+      checkIn();
+    };
+    r.append(b);
+  });
+  w.textContent = mine
+    ? 'Set by you, for today. Tap it again to undo.'
+    : S.cals.length
+      ? 'From your calendar: ' + calText(day()) + '. Tap to say otherwise.'
+      : 'Time, sleep, family, weather: whatever makes today bigger or smaller.';
+  box.append(c, p, h, r, w);
+  return box;
+}
+// The last seven days. Outline is the room a day had, fill is the fire that ran
+// through it. A missed day is left blank, not counted against you.
 function moodWeek() {
   const d = day(),
     m = S.moods || {},
     a = [6, 5, 4, 3, 2, 1, 0].map((k) => [d - k, m[d - k] || 0]);
+  const v2 = (k) => (k === d ? [channel() * 100, Math.min(flow(), channel()) * 100] : S.days?.[k]);
   if (a.filter((x) => x[1]).length < 2) return null;
   const box = document.createElement('div'),
     h = document.createElement('h3'),
@@ -3255,9 +3347,19 @@ function moodWeek() {
     const li = document.createElement('li'),
       i = document.createElement('i'),
       n = document.createElement('small');
-    i.style.height = v * 14 + 'px';
+    const g = v2(k) || (v ? [[0, 72, 110, 134][v], 0] : null);
+    if (g) {
+      i.style.height = g[0] * 0.33 + 'px';
+      i.style.setProperty('--f', (g[1] / g[0]) * 100 + '%');
+    }
     n.textContent = DN[new Date(k * DAY).getUTCDay()].slice(0, 3);
-    li.setAttribute('aria-label', n.textContent + ': ' + ['no check-in', 'low', 'okay', 'good'][v]);
+    li.setAttribute(
+      'aria-label',
+      n.textContent +
+        ': ' +
+        ['no check-in', 'low', 'okay', 'good'][v] +
+        (g && g[1] ? ', channel ' + Math.round((g[1] / g[0]) * 100) + '% full' : ''),
+    );
     li.append(i, n);
     ol.append(li);
   }
@@ -3293,12 +3395,13 @@ function checkIn(first) {
   $('enb').hidden = $('far').hidden = !!first;
   $('enx').textContent = first ? 'Not now' : 'Done';
   $('enp').textContent = first
-    ? 'This sets how strong your river runs and how much it shows you.'
+    ? 'This sets how much room your river has today, and how much it shows you.'
     : inFlow()
       ? 'You got lost in something today, so the river is running fuller.'
       : '';
   if (S.cals.length) $('enp').append(' Your calendar today: ' + calText(d) + '.');
   if (!first) {
+    $('enp').textContent = '';
     const box = $('enb'),
       m = {},
       w = {};
@@ -3316,6 +3419,7 @@ function checkIn(first) {
       }
     });
     box.textContent = '';
+    box.append(gauge());
     const hist = moodWeek();
     if (hist) box.append(hist);
     const h = document.createElement('h3');
@@ -4089,6 +4193,7 @@ const ro = new ResizeObserver(size);
 if (gl) {
   initGL();
   fl = flow();
+  ch = channel();
   size();
   ro.observe($('stage'));
   render();
