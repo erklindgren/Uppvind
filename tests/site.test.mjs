@@ -1,11 +1,11 @@
 // Opens the built site in a real browser and uses the real models.
-// Needs: npm run build, Playwright with Chromium, and SPEECH set to a WAV file
+// Needs: npm run build, playwright-core, Chrome, and SPEECH set to a WAV file
 // that says "order the cedar boards". The GitHub workflow sets all of this up.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import test, { after, before } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from 'playwright-core';
 
 const home = 'http://localhost:4747/';
 let server, browser, page;
@@ -16,6 +16,7 @@ before(async () => {
   server = spawn(process.execPath, ['_site/serve.mjs'], { stdio: ['ignore', 'pipe', 'inherit'] });
   await once(server.stdout, 'data');
   browser = await chromium.launch({
+    channel: 'chrome',
     args: [
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',

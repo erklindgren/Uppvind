@@ -29,7 +29,7 @@ They stay in the browser, at the address, where you made them. That means:
 ### What keeps it private
 
 - The app, AI engine and models all come from one address. Nothing loads from anyone else.
-- The page tells the browser to block connections to any other server, so a bug or a bad contribution can't quietly send your loops to one. The one-file version can't make any connection at all.
+- The page tells the browser to block connections to any other server, so a bug can't quietly send your loops to one. The one-file version can't make any connection at all.
 - Whoever hosts a copy can see that you visited, as with any website. They can't see your loops.
 
 ## Host your own copy
