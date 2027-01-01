@@ -62,6 +62,11 @@ const put = async (path, data) => {
 
 await rm(out, { recursive: true, force: true });
 for (const f of APP) await cp(f, join(out, f), { recursive: true });
+// The version is the day it was built and the commit it came from.
+const sha = (process.env.GITHUB_SHA || run('git', ['rev-parse', 'HEAD'])).trim().slice(0, 7),
+  version = new Date().toISOString().slice(0, 10).replaceAll('-', '.') + ' (' + sha + ')';
+const home = (await readFile('index.html', 'utf8')).replace('__VERSION__', version);
+await writeFile(join(out, 'index.html'), home);
 
 /* ---------- AI engine and models ---------- */
 if (withModels) {
@@ -113,7 +118,7 @@ for (const [whole, file] of [...css.matchAll(/url\(['"]?\.\.\/(fonts\/[^'")]+)['
 const icon = await readFile('icon.svg', 'base64');
 const hash = createHash('sha256').update(js).digest('base64');
 
-let page = await readFile('index.html', 'utf8');
+let page = home;
 const swap = (find, text) => {
   if (!find.test(page)) throw new Error(`index.html no longer has ${find}`);
   page = page.replace(find, () => text);
@@ -127,6 +132,7 @@ swap(
 swap(/<link rel="manifest"[^>]*>\s*/, '');
 swap(/<link rel="apple-touch-icon"[^>]*>\s*/, '');
 swap(/<link rel="icon"[^>]*>/, `<link rel="icon" href="data:image/svg+xml;base64,${icon}" />`);
+swap(/src="icon\.svg"/, `src="data:image/svg+xml;base64,${icon}"`);
 swap(/<link rel="stylesheet"[^>]*>/, `<style>${css}</style>`);
 swap(/<script type="module" src="js\/app\.js"><\/script>/, '');
 swap(/<\/body>/, `<script type="module">${js}</script>\n</body>`);

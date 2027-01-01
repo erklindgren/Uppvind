@@ -92,11 +92,13 @@ test('ideas with no words in common can still find each other', async () => {
 test('a full backup moves everything to another device', async () => {
   await page.keyboard.press('Escape');
   await page.click('#set');
+  await page.click('#b-data');
   await page.click('#clr');
   await page.click('#add');
   await page.fill('#txt', 'Moved from my old phone');
   await page.click('#fAdd .go');
   await page.click('#set');
+  await page.click('#b-data');
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#xj')]);
   const saved = await file.path();
   await page.click('#dSet [data-x]');
@@ -106,6 +108,7 @@ test('a full backup moves everything to another device', async () => {
   await other.click('#abgo');
   await other.click('#moods >> text=Okay');
   await other.click('#set');
+  await other.click('#b-data');
   await other.setInputFiles('#impf', saved);
   await other.click('#impr >> text=Move in');
   await other.click('#blist');
@@ -115,6 +118,7 @@ test('a full backup moves everything to another device', async () => {
   await other.context().close();
 
   await page.click('#set');
+  await page.click('#b-data');
   await page.click('#smp');
 });
 

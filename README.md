@@ -24,7 +24,7 @@ An installed copy opens without a connection. Voice and search by meaning work o
 
 They stay in the browser, at the address, where you made them. That means:
 
-- **Nobody can recover them for you.** Use **Settings > Full backup** now and then. The app offers one after your first 10 closed loops, and before you import over your own.
+- **Nobody can recover them for you.** Use **Settings > Data > Full backup** now and then. The app offers one after your first 10 closed loops, and before you import over your own.
 - **Each copy is separate.** The website, a Home Screen app, the one-file version and another computer don't share loops. Save a backup in one and import it in the other.
 - **Photos, scans and sketches are in backups. Videos aren't,** because they'd make the file too big.
 - **Clearing the browser's site data deletes them.** Browsers can also clear sites you haven't opened for a while. Installing makes that less likely.
@@ -95,7 +95,7 @@ Run the tests with `npm test`.
 
 ## The thinking behind it
 
-Open **Settings > How this works** in the app. It lists the research, and says which parts are design choices with no study behind them.
+Open **Settings > About > How this works** in the app. It lists the research, and says which parts are design choices with no study behind them.
 
 ## License
 

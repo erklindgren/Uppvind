@@ -471,7 +471,8 @@ textarea {
   background: none;
   padding: 0 14px;
 }
-#dSet .row a {
+#dSet .row a,
+#dInfo .row a {
   display: inline-flex;
   align-items: center;
   color: inherit;
@@ -566,7 +567,8 @@ h3 {
   color: var(--dim);
 }
 #dAb a,
-#dSet a {
+#dSet a,
+#dInfo a {
   color: var(--link);
 }
 #dAb .row {
@@ -1583,4 +1585,56 @@ select {
 }
 #stage:has(#toast:not([hidden])) #hint {
   visibility: hidden;
+}
+
+/* ---------- settings tabs and about ---------- */
+#dSet {
+  height: 72%;
+  max-height: none;
+}
+.sh {
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  margin: -18px -16px 0;
+  padding: 18px 16px 0;
+  background: var(--sheet);
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  border-bottom: 3px solid #0000;
+  background: none;
+  color: var(--dim);
+}
+.tabs button[aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 700;
+  border-color: var(--hot);
+}
+.tab {
+  display: grid;
+  gap: 14px;
+}
+#dSet .in {
+  align-content: start;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.brand p,
+.brand h2 {
+  margin: 0;
+}
+.brand img {
+  border-radius: 14px;
 }

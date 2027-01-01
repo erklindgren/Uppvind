@@ -285,122 +285,183 @@
     </dialog>
     <dialog id="dSet" aria-labelledby="h1s">
       <div class="in">
-        <h2 id="h1s">Settings</h2>
-        <h3>Get Uppvind</h3>
-        <p id="insp"></p>
-        <div class="row" id="instr" hidden><button id="inst">Install on this device</button></div>
-        <div id="dl" hidden>
-          <p>
-            Or download your own local copy for a computer. It opens in your browser and runs without this
-            site.
-          </p>
-          <div class="row"><a href="downloads/uppvind.html" download>Local version</a></div>
-          <p>
-            One file: double-click it and go. It leaves out voice and search by meaning, which work here and
-            in the installed app. To bring your loops along, save a full backup here and import it there.
-          </p>
-          <p>
-            Want to run your own server?
-            <a href="downloads/uppvind.zip" download>Get the files for hosting</a> (42 MB, for technical
-            people).
-          </p>
+        <div class="sh">
+          <div class="calh">
+            <h2 id="h1s">Settings</h2>
+            <button id="abo">About</button>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Settings sections">
+            <button role="tab" id="b-look" aria-controls="t-look" aria-selected="true">Look</button
+            ><button role="tab" id="b-cal" aria-controls="t-cal" aria-selected="false" tabindex="-1">
+              Calendar</button
+            ><button role="tab" id="b-data" aria-controls="t-data" aria-selected="false" tabindex="-1">
+              Data</button
+            ><button role="tab" id="b-app" aria-controls="t-app" aria-selected="false" tabindex="-1">
+              App
+            </button>
+          </div>
         </div>
-        <div id="extras" hidden>
-          <h3>Optional extras</h3>
+        <div class="tab" id="t-look" role="tabpanel" aria-labelledby="b-look">
+          <h3>Colors</h3>
+          <div id="ths"></div>
+          <div class="cols">
+            <label for="cb">Background<input type="color" id="cb" /></label
+            ><label for="cf">Flame<input type="color" id="cf" /></label
+            ><label for="cl">Overdue<input type="color" id="cl" /></label>
+          </div>
+          <h3>Horizon</h3>
+          <div class="row" id="scn"></div>
+          <h3>Motion</h3>
+          <p>Hold still stops the animation and saves battery.</p>
+          <div class="row"><button id="mot" aria-pressed="false">Hold still</button></div>
+          <h3>Prefer a list?</h3>
+          <p>See your loops as a plain list, grouped by what each one needs.</p>
+          <div class="row"><button id="slist" aria-pressed="false">Start in the list</button></div>
+        </div>
+        <div class="tab" id="t-cal" role="tabpanel" aria-labelledby="b-cal" hidden>
+          <h3>Your calendar</h3>
           <p>
-            Each one loads by itself the first time you use it. Get one now if you'll be offline. They run on
-            your device, and nothing you say or type is sent anywhere.
+            See how full each day is next to your loops. Events never drain your river; a packed day just puts
+            fewer loops in front of you. Only titles and times are kept, and only on this device.
+          </p>
+          <div class="row"><button id="calb">Import a calendar file</button></div>
+          <input
+            type="file"
+            id="calf"
+            accept=".ics,.ical,.zip,.txt,text/calendar,text/plain,application/zip"
+            hidden
+          />
+          <div id="calr" aria-live="polite"></div>
+          <div id="call"></div>
+          <details>
+            <summary>How to get the file</summary>
+            <p>
+              <b>Google Calendar</b>, on a computer: Settings, Import &amp; export, Export. Choose the .zip
+              file it downloads; there's no need to open it.
+            </p>
+            <p>
+              <b>Apple Calendar</b>, on a Mac: click the calendar's name, then File, Export, Export. Do this
+              for each calendar you want.
+            </p>
+            <p>
+              It's a snapshot, so import a new file when your calendar changes. A calendar with the same name
+              is updated, not doubled.
+            </p>
+          </details>
+        </div>
+        <div class="tab" id="t-data" role="tabpanel" aria-labelledby="b-data" hidden>
+          <h3>Take loops out</h3>
+          <p>
+            A full backup holds everything, colors included. Use it to move to another device or keep a copy
+            safe.
           </p>
           <div class="row">
-            <button id="gv">Get voice (48 MB)</button><button id="gs">Get search by meaning (39 MB)</button>
+            <button id="xj">Full backup</button><button id="xc">Spreadsheet</button
+            ><button id="xm">Checklist</button><button id="xi">Calendar</button>
           </div>
-          <p id="xtm" aria-live="polite"></p>
+          <p id="xmsg" aria-live="polite"></p>
+          <h3>Bring loops in</h3>
+          <p>
+            Moving from another device? Choose the full backup you saved there. From another app, export your
+            tasks as CSV, JSON, calendar (.ics) or text. You can also paste a list.
+          </p>
+          <div class="row"><button id="impb">Choose a file</button></div>
+          <input
+            type="file"
+            id="impf"
+            accept=".csv,.tsv,.json,.ics,.zip,.txt,.md,text/*,application/json,application/zip"
+            hidden
+          />
+          <label for="impt"
+            >Paste a list<textarea
+              id="impt"
+              placeholder="- Clean the kitchen&#10;    - Wash the dishes&#10;    - Mop the floor"
+            ></textarea>
+          </label>
+          <div id="impr" aria-live="polite"></div>
+          <h3>Where it lives</h3>
+          <p>
+            In a private database in this browser. There is no account and no server, so nobody else can see
+            your loops or ideas, and nobody can recover them for you. <span id="sy"></span>
+          </p>
+          <h3>Start over</h3>
+          <p>Both can be undone right after.</p>
+          <div class="row">
+            <button id="clr">Start empty</button><button id="smp">Reset to samples</button>
+          </div>
         </div>
-        <h3>Colors</h3>
-        <div id="ths"></div>
-        <div class="cols">
-          <label for="cb">Background<input type="color" id="cb" /></label
-          ><label for="cf">Flame<input type="color" id="cf" /></label
-          ><label for="cl">Overdue<input type="color" id="cl" /></label>
+        <div class="tab" id="t-app" role="tabpanel" aria-labelledby="b-app" hidden>
+          <h3>Get Uppvind</h3>
+          <p id="insp"></p>
+          <div class="row" id="instr" hidden><button id="inst">Install on this device</button></div>
+          <div id="dl" hidden>
+            <p>
+              Or download your own local copy for a computer. It opens in your browser and runs without this
+              site.
+            </p>
+            <div class="row"><a href="downloads/uppvind.html" download>Local version</a></div>
+            <p>
+              One file: double-click it and go. It leaves out voice and search by meaning, which work here and
+              in the installed app. To bring your loops along, save a full backup here and import it there.
+            </p>
+            <p>
+              Want to run your own server?
+              <a href="downloads/uppvind.zip" download>Get the files for hosting</a> (42 MB, for technical
+              people).
+            </p>
+          </div>
+          <div id="extras" hidden>
+            <h3>Optional extras</h3>
+            <p>
+              Each one loads by itself the first time you use it. Get one now if you'll be offline. They run
+              on your device, and nothing you say or type is sent anywhere.
+            </p>
+            <div class="row">
+              <button id="gv">Get voice (48 MB)</button><button id="gs">Get search by meaning (39 MB)</button>
+            </div>
+            <p id="xtm" aria-live="polite"></p>
+          </div>
+          <h3>Try it out</h3>
+          <p>Jump ahead a day to see how loops, dates and repeats behave.</p>
+          <div class="row"><button id="skip">Skip a day</button></div>
         </div>
-        <h3>Horizon</h3>
-        <div class="row" id="scn"></div>
-        <h3>Prefer a list?</h3>
-        <p>See your loops as a plain list, grouped by what each one needs.</p>
-        <div class="row"><button id="slist" aria-pressed="false">Start in the list</button></div>
-        <h3>Your calendar</h3>
+        <div class="row"><button data-x>Done</button></div>
+      </div>
+    </dialog>
+    <dialog id="dInfo" aria-labelledby="h1v">
+      <div class="in">
+        <div class="brand">
+          <img src="icon.svg" alt="" width="64" height="64" />
+          <div>
+            <h2 id="h1v">Uppvind</h2>
+            <p id="ver">Version __VERSION__</p>
+          </div>
+        </div>
         <p>
-          See how full each day is next to your loops. Events never drain your river; a packed day just puts
-          fewer loops in front of you. Only titles and times are kept, and only on this device.
+          Swedish for updraft: the rising air that lifts you and keeps a fire fed. It shows your energy as a
+          river of flame, what you've taken on as loops that draw from it, and what you might do as stars
+          above.
         </p>
-        <div class="row"><button id="calb">Import a calendar file</button></div>
-        <input
-          type="file"
-          id="calf"
-          accept=".ics,.ical,.zip,.txt,text/calendar,text/plain,application/zip"
-          hidden
-        />
-        <div id="calr" aria-live="polite"></div>
-        <div id="call"></div>
-        <details>
-          <summary>How to get the file</summary>
-          <p>
-            <b>Google Calendar</b>, on a computer: Settings, Import &amp; export, Export. Choose the .zip file
-            it downloads; there's no need to open it.
-          </p>
-          <p>
-            <b>Apple Calendar</b>, on a Mac: click the calendar's name, then File, Export, Export. Do this for
-            each calendar you want.
-          </p>
-          <p>
-            It's a snapshot, so import a new file when your calendar changes. A calendar with the same name is
-            updated, not doubled.
-          </p>
-        </details>
-        <h3>Bring loops in</h3>
+        <button class="go" id="about">How this works</button>
+        <h3>Private by design</h3>
         <p>
-          Moving from another device? Choose the full backup you saved there. From another app, export your
-          tasks as CSV, JSON, calendar (.ics) or text. You can also paste a list.
+          No account, no server, no tracking. Your loops, ideas and pictures stay on this device, and the page
+          blocks connections to anyone else.
         </p>
-        <div class="row"><button id="impb">Choose a file</button></div>
-        <input
-          type="file"
-          id="impf"
-          accept=".csv,.tsv,.json,.ics,.zip,.txt,.md,text/*,application/json,application/zip"
-          hidden
-        />
-        <label for="impt"
-          >Paste a list<textarea
-            id="impt"
-            placeholder="- Clean the kitchen&#10;    - Wash the dishes&#10;    - Mop the floor"
-          ></textarea>
-        </label>
-        <div id="impr" aria-live="polite"></div>
-        <h3>Take loops out</h3>
-        <p>
-          A full backup holds everything, colors included. Use it to move to another device or keep a copy
-          safe.
-        </p>
+        <h3>Free and open</h3>
+        <p>Anyone can use it, change it and share it under the GNU AGPL.</p>
         <div class="row">
-          <button id="xj">Full backup</button><button id="xc">Spreadsheet</button
-          ><button id="xm">Checklist</button><button id="xi">Calendar</button>
+          <a href="https://github.com/erklindgren/Uppvind" target="_blank" rel="noopener noreferrer"
+            >Source code</a
+          ><a href="https://github.com/erklindgren/Uppvind/issues" target="_blank" rel="noopener noreferrer"
+            >Report a problem</a
+          >
         </div>
-        <p id="xmsg" aria-live="polite"></p>
-        <h3>Open source</h3>
+        <h3>Built with</h3>
         <p>
-          Uppvind is free software under the AGPL.
-          <a href="https://github.com/erklindgren/Uppvind">Get the source code</a>
+          Transformers.js and ONNX Runtime, with Moonshine for voice and all-MiniLM-L6-v2 for meaning.
+          Lettering is Alegreya Sans by Juan Pablo del Peral.
         </p>
-        <h3>Your data</h3>
-        <p>
-          Kept in a private database in this browser. There is no account and no server, so nobody else can
-          see your loops, and nobody can recover them for you. <span id="sy"></span>
-        </p>
-        <div class="row">
-          <button id="about">How this works</button><button id="mot" aria-pressed="false">Hold still</button
-          ><button id="skip">Skip a day, to test</button><button id="smp">Reset to samples</button
-          ><button id="clr">Start empty</button>
-        </div>
         <div class="row"><button data-x>Done</button></div>
       </div>
     </dialog>
@@ -434,7 +495,7 @@
           <div>
             <dt>The river</dt>
             <dd>
-              Wide and fast when little is pulling on you, thinner when a lot is. A low check-in calms it, but
+              Wide and full when little is pulling on you, thinner when a lot is. A low check-in calms it, but
               never counts against you on top of what's already open.
             </dd>
           </div>

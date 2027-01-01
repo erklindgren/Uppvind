@@ -22,3 +22,14 @@ export function river({ mood = 0, load = 0, carried = 0, boost = 1 }) {
   if (mood === LOW) return Math.min(0.72, level) * boost;
   return level * (mood === GOOD ? 1.16 : 1) * boost;
 }
+
+// How far downstream something due in this many days sits, in steps of about one
+// loop. Each step covers more time the farther out you look.
+export const ahead = (days) =>
+  days <= 1 ? Math.max(0, days) : days <= 7 ? 1 + (days - 1) * 0.22 : 2.32 + Math.log2(days / 7) * 0.8;
+
+// Places loops in order. Each takes its date's distance, or the next free step.
+export function along(days) {
+  let last = -1;
+  return days.map((d) => (last = Math.max(last + 1, d == null ? 0 : ahead(d))));
+}

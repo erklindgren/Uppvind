@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pull, river } from '../js/energy.js';
+import { ahead, along, pull, river } from '../js/energy.js';
 
 const inside = (o) => o.c || [];
 const late = (o) => o.late || 0;
@@ -27,4 +27,12 @@ test('closing one loop always shows, even with fifty open', () => {
 
 test('the river never runs dry', () => {
   assert.ok(river({ mood: 1, load: 1000 }) > 0.4);
+});
+
+test('a loop due later sits farther downstream, even with nothing before it', () => {
+  assert.deepEqual(along([-2, 0, 1]), [0, 1, 2]);
+  assert.ok(along([7])[0] > 2);
+  for (let d = 0; d < 60; d++) assert.ok(ahead(d + 1) > ahead(d));
+  const a = along([0, null, null, 10, 11]);
+  for (let i = 1; i < a.length; i++) assert.ok(a[i] - a[i - 1] >= 1);
 });

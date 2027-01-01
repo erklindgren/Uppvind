@@ -6,7 +6,7 @@ import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
 import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
 import { canRecord, embed, prepare, prepared, record, searchByMeaning } from './ai.js';
-import { pull, river } from './energy.js';
+import { along, pull, river } from './energy.js';
 import { booked, hasEvents, readCalendar, unzip } from './calendar.js';
 import { backedUp, backupState, installUI, oneFile, shareFile, startOffline } from './device.js';
 
@@ -354,7 +354,11 @@ let up = false,
   adv = 0,
   av = 0,
   seenTo = 0;
-const ahead = () => Math.max(0, Math.ceil(adv - 0.05));
+// Where each loop sits along the river. Distance is time: today is at your feet,
+// next week is well downstream, even when nothing comes before it.
+const places = () => along(roots().map((o) => (o.due == null ? null : o.due - day())));
+const lastPlace = () => Math.max(0, places().at(-1) ?? 0);
+const ahead = () => places().filter((x) => x < adv - 0.05).length;
 const top5 = () => {
   const a = roots();
   if (up) return a;
@@ -373,7 +377,8 @@ const key = (o) => {
     big = kids(o).length > 0;
   if (late(o)) return !low ? -100 - late(o) : big ? -20 : -100 + Math.min(40, late(o));
   if (o.due === day()) return low && big ? -10 : -50;
-  return (big ? (low ? 60 : 20) : 0) + (o.due != null ? Math.min(15, o.due - day()) : 16);
+  // By date. Loops without one wait behind this week's. Big ones step back on a low day.
+  return (big ? (low ? 1e4 : 0.25) : 0) + (o.due != null ? o.due - day() : 7.5);
 };
 const flow = () =>
   river({
@@ -593,6 +598,7 @@ const bez = (a, b, c, d, t) => {
   const m = 1 - t;
   return [0, 1].map((i) => m * m * m * a[i] + 3 * m * m * t * b[i] + 3 * m * t * t * c[i] + t * t * t * d[i]);
 };
+let PS = [];
 const SL = [0.715, 0.56, 0.455, 0.387, 0.342],
   GAP = () => Math.max(84, U * 0.235);
 const ss = () => vw * vw * (3 - 2 * vw),
@@ -603,7 +609,8 @@ const rideAt = (i) => {
     const k = Math.floor(i);
     return (SL[k] + (SL[k + 1] - SL[k]) * (i - k)) * H;
   },
-  rideY = (i) => rideAt(i - adv),
+  PX = (i) => PS[i] ?? (PS.at(-1) ?? -1) + 1 + i - PS.length,
+  rideY = (i) => rideAt(PX(i) - adv),
   slotY = (i) => rideY(i) + (H * 0.68 - i * GAP() + scr - rideY(i)) * ss();
 const slotP = (i) => {
   const p = Math.min(1.5, (rideY(i) - hz0()) / (SL[0] * H - hz0()));
@@ -642,6 +649,7 @@ function knots() {
 // The heartbeat: a swell of light and width that runs downstream and on into
 // every loop it passes. About one beat every second and a half, never a flash.
 const beat = (u) => Math.pow(0.5 + 0.5 * Math.sin(u * 0.95 - T * 2.5), 4);
+const calm = { k: 0 }; // 1 on a good energy day
 const breath = () => 0.5 + 0.5 * Math.sin(T * 1.25);
 // A slow side-to-side roll, so the current never runs ruler straight.
 const roll = (y) =>
@@ -652,7 +660,11 @@ const roll = (y) =>
       Math.sin(uAt(y) * 0.9 - T * 1.5) *
       Math.min(1, ((y - hz) / (H - hz)) * 1.6) *
       (1 - 0.5 * ss());
-const mid = (y) => bed(y) + roll(y);
+// Averaged over a short stretch, so a wide river rounds its bends without a crease.
+const mid = (y) => {
+  const h = Math.max(2, (y - hz) * 0.075);
+  return (bed(y - h * 2) + bed(y - h) * 2 + bed(y) * 2 + bed(y + h) * 2 + bed(y + h * 2)) / 8 + roll(y);
+};
 function bed(y) {
   const pw = y - todayY(),
     pb = ss() && pw > 0 ? Math.sin(pw / 130) * U * 0.045 * ss() * Math.min(1, pw / 120) : 0;
@@ -673,7 +685,7 @@ const uAt = (y) => (4.2 * (H - hz)) / (y - hz + 0.05 * H) + ((ss() * (H - y + sc
 const rw = (y, steady) => {
   const uu = uAt(y),
     bu =
-      (steady ? 1 : 0.94 + 0.24 * beat(uu)) +
+      (steady ? 1 : 0.94 + (0.24 + 0.1 * calm.k) * beat(uu)) +
       0.07 * Math.sin(uu * 1.9 - T * 5.5) +
       0.05 * Math.sin(uu * 3.7 - T * 8.3) +
       (wave > 0 ? 0.42 * Math.exp(-Math.pow((uu - wave) * 0.5, 2)) : 0);
@@ -682,6 +694,7 @@ const rw = (y, steady) => {
     (1.5 +
       U *
         0.25 *
+        (1 + 0.26 * calm.k) *
         Math.pow(p, 1.2) *
         (1 - 0.42 * ss()) *
         (ss() && y > todayY() - 60
@@ -845,6 +858,7 @@ function ease(a, f, v, d, r = 4) {
 }
 function layout(d) {
   const rs = top5();
+  PS = places();
   nK = Math.max(5, rs.length);
   for (let i = 0; i < nK; i++) {
     bend[i] ??= 0;
@@ -865,7 +879,7 @@ function layout(d) {
     const X =
       W / 2 +
       bend[i] * U +
-      g * (rw(y, true) + R * (1.5 + 0.35 * Math.max(0, Math.min(i - adv, 4)) * (1 - ss())));
+      g * (rw(y, true) + R * (1.5 + 0.35 * Math.max(0, Math.min(PX(i) - adv, 4)) * (1 - ss())));
     if (mv && a.x != null && a.sl === i) {
       a.x = X;
       a.y = y;
@@ -878,7 +892,8 @@ function layout(d) {
     ease(a, 'k', 1, d, 2.4);
     ease(a, 'o', od(o), d);
     a.g = -g;
-    a.i = i;
+    a.i = PX(i);
+    a.n = i;
     const ey = Math.min(H * 1.04, y + a.R * 2.05),
       dx = mid(ey - 10) - mid(ey),
       dl = Math.hypot(dx, 10);
@@ -938,14 +953,16 @@ function paintTree(o, l) {
   );
   if (l < 3 && !(S.ses && S.ses.id === o.id)) for (const k of kids(o)) paintTree(k, l + 1);
 }
+// Coasting settles on a loop, or back at today.
+const nearest = (x) => [0, ...places()].reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
 function travel(d) {
   if (up || focus) return;
-  const mx = Math.max(0, roots().length - 1);
+  const mx = lastPlace();
   if (!drag) {
     adv += av * d;
     av *= Math.exp(-d * 4);
     if (Math.abs(av) < 0.6) {
-      const g = toNow ? 0 : adv < -0.5 ? Math.max(PB, adv) : Math.round(Math.max(0, Math.min(mx, adv)));
+      const g = toNow ? 0 : adv < -0.5 ? Math.max(PB, adv) : nearest(Math.max(0, Math.min(mx, adv)));
       adv = still || Math.abs(g - adv) < 0.004 ? g : adv + (g - adv) * Math.min(1, d * (toNow ? 3 : 5));
       if (toNow && adv === 0) toNow = false;
     }
@@ -1221,7 +1238,7 @@ function place() {
       sd = !up && !focus && a.i - adv > 1.5;
     if (b.classList.contains('sd') !== sd) {
       b.classList.toggle('sd', sd);
-      b.classList.toggle('lf', sd && a.i % 2 === 1);
+      b.classList.toggle('lf', sd && a.n % 2 === 1);
     }
     b.style.visibility = y - r > H || y + r < 0 || (!up && !focus && a.i - adv > 4.7) ? 'hidden' : 'visible';
     s.style.opacity = !up && !focus ? Math.max(0, Math.min(1, (4.6 - (a.i - adv)) * 2.5)) : 1;
@@ -1887,9 +1904,7 @@ function tip() {
 }
 $('hok').onclick = () => learn(tipNow);
 $('nimp').onclick = () => {
-  $('set').onclick();
-  $('impb').scrollIntoView({ block: 'center' });
-  $('impb').focus();
+  settingsAt('impb');
 };
 $('nsmp').onclick = () => $('smp').onclick();
 // iPhones zoom the whole page on a pinch. Here a pinch means rise up or come down.
@@ -1974,7 +1989,7 @@ addEventListener('pointermove', (e) => {
     learn('drag');
     const dt = Math.max(1, e.timeStamp - drag.t),
       k = (e.clientY - drag.y) / (H * 0.2);
-    adv = Math.max(PB, Math.min(Math.max(0, roots().length - 1), adv + k));
+    adv = Math.max(PB, Math.min(lastPlace(), adv + k));
     av = av * 0.6 + (k / dt) * 400;
     drag.y = e.clientY;
     drag.t = e.timeStamp;
@@ -2014,7 +2029,7 @@ stg.addEventListener(
     if (!up) {
       toNow = false;
       av = 0;
-      adv = Math.max(PB, Math.min(Math.max(0, roots().length - 1), adv - e.deltaY / (H * 0.3)));
+      adv = Math.max(PB, Math.min(lastPlace(), adv - e.deltaY / (H * 0.3)));
       if (still) frame(0.016);
       return;
     }
@@ -2037,13 +2052,12 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   toNow = false;
   av = 0;
-  adv = Math.max(
-    PB,
-    Math.min(
-      Math.max(0, roots().length - 1),
-      (adv < -0.5 ? adv : Math.round(adv)) + (e.key === 'ArrowUp' ? 0.55 : -0.55),
-    ),
-  );
+  const fwd = e.key === 'ArrowUp',
+    next = [0, ...places()].filter((x) => (fwd ? x > adv + 0.1 : x < adv - 0.1)),
+    aim = fwd ? Math.min(...next) : Math.max(...next);
+  // Just past halfway, so it settles on the next loop.
+  if (adv < -0.5 || (!fwd && !next.length)) adv = Math.max(PB, adv + (fwd ? 0.55 : -0.55));
+  else if (next.length) adv = (adv + aim) / 2 + (aim - adv) * 0.06;
   if (still) frame(0.016);
 });
 // One-key shortcuts, only when nobody is typing and no sheet is open.
@@ -2282,9 +2296,7 @@ $('calg').addEventListener('keydown', (e) => {
 });
 $('dayc').onclick = () => {
   $('dCal').close();
-  $('set').onclick();
-  $('calb').scrollIntoView({ block: 'center' });
-  $('calb').focus();
+  settingsAt('calb');
 };
 const SPAN = 183;
 function calList() {
@@ -3385,8 +3397,12 @@ $('slist').onclick = () => {
   save(false);
   startUI();
 };
-$('about').onclick = () => {
+$('abo').onclick = () => {
   ds.close();
+  $('dInfo').showModal();
+};
+$('about').onclick = () => {
+  $('dInfo').close();
   about();
 };
 $('en').onclick = () => {
@@ -3726,6 +3742,35 @@ for (const [i, k] of [
     themeUI();
   };
 }
+// Settings are in tabs. Arrow keys move between them.
+const TABS = ['look', 'cal', 'data', 'app'];
+function showTab(t, focus) {
+  for (const k of TABS) {
+    const b = $('b-' + k),
+      on = k === t;
+    b.setAttribute('aria-selected', on);
+    b.tabIndex = on ? 0 : -1;
+    $('t-' + k).hidden = !on;
+    if (on && focus) b.focus();
+  }
+  ds.firstElementChild.scrollTop = 0;
+}
+TABS.forEach((t, i) => {
+  $('b-' + t).onclick = () => showTab(t);
+  $('b-' + t).onkeydown = (e) => {
+    const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!n) return;
+    e.preventDefault();
+    showTab(TABS[(i + n + TABS.length) % TABS.length], true);
+  };
+});
+// Opens Settings with one control in view.
+function settingsAt(id) {
+  $('set').onclick();
+  showTab($(id).closest('.tab').id.slice(2));
+  $(id).scrollIntoView({ block: 'center' });
+  $(id).focus();
+}
 $('set').onclick = () => {
   themeUI();
   $('impr').replaceChildren();
@@ -4027,7 +4072,9 @@ function tick(n) {
   }
   const d = Math.min(0.05, (n - prev) / 1000);
   prev = n;
-  T += d * (0.75 + fl * 0.95 + surge * 1.8);
+  // A good day runs wide and unhurried. Its power is in the swell, not the speed.
+  ease(calm, 'k', mood() === 3 ? 1 : 0, d, 1.2);
+  T += d * (0.75 + fl * 0.95 + surge * 1.8) * (1 - 0.36 * calm.k);
   if (Math.random() < 0.002 && dawn()) render();
   if (sky.full) sky.draw(d, 0);
   else frame(d);
