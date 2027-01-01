@@ -5,7 +5,7 @@
 // Use --no-models to skip the large downloads while working on the app.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -129,6 +129,5 @@ await cp(out, join(work, 'uppvind'), { recursive: true });
 await put(join(out, 'downloads', 'uppvind.html'), page);
 run('zip', ['-qr', join(process.cwd(), out, 'downloads', 'uppvind.zip'), 'uppvind'], { cwd: work });
 await rm(work, { recursive: true });
-console.log(
-  run('du', ['-sh', out, ...['uppvind.html', 'uppvind.zip'].map((f) => join(out, 'downloads', f))]),
-);
+for (const f of ['uppvind.html', 'uppvind.zip'])
+  console.log(f, ((await stat(join(out, 'downloads', f))).size / 1e6).toFixed(1), 'MB');

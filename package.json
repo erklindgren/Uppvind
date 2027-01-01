@@ -6,6 +6,7 @@
     "start": "node serve.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test tests/formats.test.js",
+    "test:site": "node --test tests/site.test.mjs",
     "format": "npx prettier --write ."
   },
   "license": "AGPL-3.0-or-later",
