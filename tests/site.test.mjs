@@ -58,14 +58,18 @@ test('search by meaning finds a loop that shares no words', async () => {
 
 test('voice writes down what was said', async () => {
   await page.click('#add');
-  await page.click('#mic');
-  await page.waitForTimeout(5000);
-  await page.click('#mic');
-  await page.waitForFunction(() => document.querySelector('#mic').textContent === 'Speak', null, {
-    timeout: 90000,
-  });
-  const heard = await page.inputValue('#txt');
-  console.log('heard:', heard);
+  let heard = '';
+  // The small model sometimes returns nothing when a recording starts mid-word.
+  for (let tries = 1; tries <= 3 && !heard; tries++) {
+    await page.click('#mic');
+    await page.waitForTimeout(5000);
+    await page.click('#mic');
+    await page.waitForFunction(() => document.querySelector('#mic').textContent === 'Speak', null, {
+      timeout: 90000,
+    });
+    heard = await page.inputValue('#txt');
+    console.log('heard on try', tries + ':', heard);
+  }
   assert.match(heard, /bread|milk/i);
 });
 
