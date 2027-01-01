@@ -10,5 +10,5 @@
     "format": "npx prettier --write ."
   },
   "license": "AGPL-3.0-or-later",
-  "description": "A project tracker that shows your energy as a river of flame, water or wireframe"
+  "description": "See where your energy is going: a private task and idea tracker drawn as a river under the stars"
 }

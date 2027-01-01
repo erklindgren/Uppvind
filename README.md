@@ -1,34 +1,51 @@
 # Uppvind
 
-A project tracker that shows your energy as a river: of water, of fire, or drawn in neon wireframe. _Uppvind_ is Swedish for updraft: the rising air that lifts you and keeps a fire fed.
+**See where your energy is going, and get it back by closing what's open.**
 
-The river runs in a channel. The channel is your capacity: how much room today has. The river is your throughput: how much is really moving through it. They change for different reasons, so you can tell a small day from a drained one.
+Every unfinished thing takes a little of your energy. Uppvind makes that visible. Your energy is a river, each open task is a whirlpool pulling from it, and closing one sends the current back to you. Ideas wait overhead as constellations until you're ready to pull one down. It's free, open source and private: no account, no server, and everything stays on your device.
 
-Every unfinished task is a loop: an energy whirlpool that pulls current out of the river and keeps it spinning. Close the loop and that energy flows back to you. Big loops hold smaller ones, and a longer arm means you've said it matters more. Overdue loops turn a different color and pull harder. Drag the river to travel ahead to what's coming, or back through what you've closed. Rise up to see it all from above, or open the calendar to see what's due and how full each day is.
+![A glowing blue river winding toward a pine horizon at night, with open tasks as whirlpools along its banks and ideas as constellations above](docs/river.jpg)
 
-Drag sideways to circle the river, or drag the sky to look up or from overhead. Turn all the way round and you're facing everything you've closed. The view moves only when you move it.
+**[Open Uppvind](https://erklindgren.github.io/Uppvind/)**. It starts with sample loops to play with. Choose **Start fresh** when you want it for real.
 
-**[Try the live demo](https://erklindgren.github.io/Uppvind/)**. It opens with sample loops to play with. Choose **Start fresh** when you want it for real.
+_Uppvind_ is Swedish for updraft: the rising air that lifts you and keeps a fire fed.
 
-Above the river is a sky for ideas you haven't committed to. Related ones gather into constellations by tag, shared words or meaning. Each constellation keeps its own place, so you can learn where things are. Pinch one open and it becomes a whiteboard. Double-tap to add a star right there, or pick a tool and tap. Zoom back out and everything you added is part of the constellation. Keep going in: each star has a board of its own, and can hold more stars, photos, scans, sketches, videos, links, sticky notes, tables and flowcharts, with no limit to how deep you go. Now and then a shooting star, a satellite or an aurora passes over. Drag a star, or a whole constellation, down to the river to make it a loop. It burns while the loop is open and turns gold when you close it.
+## How it works
 
-One **+** adds everything. Write whatever's on your mind and it works out whether that's an idea, a loop or something that repeats. One tap changes its mind.
+**The river is your energy.** It runs in a channel. The channel is your capacity: how much room today has. The river is your throughput: how much is really moving. They change for different reasons, so you can tell a small day from a drained one.
+
+**Open tasks are whirlpools.** Each one, called a loop, pulls current out of the river until you close it, park it or let it go. Big loops hold smaller ones. A longer arm means you've said it matters more. Overdue ones turn color and pull a little harder each day, for up to a week.
+
+**Ideas are stars.** They ask nothing of you. Related ones gather into constellations, and each constellation keeps its place in the sky. Drag a star down to the river when you're ready to take it on. It burns while the loop is open and turns gold when you close it.
+
+**One + adds everything.** Write what's on your mind. It works out whether that's an idea, a loop or something that repeats, and one tap fixes a wrong guess.
+
+### Every constellation is a whiteboard
+
+![Inside a constellation: named stars joined by lines, with a sticky note and a shape among them](docs/board.jpg)
+
+Zoom into a constellation and double-tap to add a star right there, or pick a tool and tap. Boards hold photos, scans, sketches, videos, links, sticky notes, tables and flowcharts. Every star has a board of its own, with no limit to how deep you go. Zoom back out and what you added becomes part of the constellation.
 
 ## Choose how it looks
 
-**Settings > Look** has three rivers: **Water**, **Fire** and **Wireframe**, which borrows from early computer graphics. Each remembers its own colors. You can also pick the horizon, hold everything still, or skip the picture and use a plain list.
+**Settings > Look** has three rivers: **Water**, **Fire** and **Wireframe**, which borrows from early computer graphics. Each remembers its own colors. You can also pick the horizon, hold everything still, or skip the picture and use a plain list. Now and then a shooting star, a satellite or an aurora passes over.
+
+![The same river drawn as a neon wireframe over a grid](docs/wireframe.jpg)
 
 ## Moving around
 
-| To                        | Touch                            | Mouse or trackpad                          | Keyboard              |
-| ------------------------- | -------------------------------- | ------------------------------------------ | --------------------- |
-| Travel ahead or back      | Drag the river down or up        | Drag, or scroll                            | Up and Down           |
-| Look around               | Drag sideways                    | Drag or scroll sideways                    | Left and Right        |
-| Look up, or from overhead | Drag the sky, or use two fingers | Right-click drag, or Shift while scrolling | Shift with Up or Down |
-| Go inside a loop          | Pinch it open, or tap it         | Click it, or scroll in over it             | Enter                 |
-| Return to today           | Tap the head, or **To now**      | Same                                       | T                     |
-| See everything from above | Pinch, or tap the cloud          | Click the cloud                            | L opens the list      |
-| Zoom into the stars       | Pinch one open, or hold it       | Scroll in over them                        | S                     |
+| To                                      | Touch                            | Mouse or trackpad                          | Keyboard              |
+| --------------------------------------- | -------------------------------- | ------------------------------------------ | --------------------- |
+| Travel ahead or back                    | Drag the river down or up        | Drag, or scroll                            | Up and Down           |
+| Look around                             | Drag sideways                    | Drag or scroll sideways                    | Left and Right        |
+| Look straight up, or down from overhead | Drag the sky, or use two fingers | Right-click drag, or Shift while scrolling | Shift with Up or Down |
+| Go inside a loop                        | Pinch it open, or tap it         | Click it, or scroll in over it             | Enter                 |
+| Return to today                         | Tap the head, or **To now**      | Same                                       | T                     |
+| See everything from above               | Pinch, or tap the cloud          | Click the cloud                            | L opens the list      |
+| Zoom into the stars                     | Pinch one open, or hold it       | Scroll in over them                        | S                     |
+| Start a constellation                   | Double-tap open sky              | Double-click open sky                      |                       |
+| Move a constellation                    | Drag it across the sky           | Same                                       |                       |
+| Add anything                            | Tap **+**                        | Same                                       | N                     |
 
 ## Get it on your device
 
@@ -71,7 +88,7 @@ Two small open models power voice and search. They run in the browser with [Tran
 
 | For               | Model                                                                                | License    |
 | ----------------- | ------------------------------------------------------------------------------------ | ---------- |
-| Speaking a loop   | [Moonshine tiny](https://huggingface.co/onnx-community/moonshine-tiny-ONNX), English | MIT        |
+| Speaking an entry | [Moonshine tiny](https://huggingface.co/onnx-community/moonshine-tiny-ONNX), English | MIT        |
 | Search by meaning | [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2)                   | Apache-2.0 |
 
 Search shows your own loops and notes. It never writes an answer, so it can't make one up. Everything else works without either model.
@@ -86,25 +103,25 @@ You can save a full backup, a spreadsheet, a checklist or a calendar of due date
 
 ## What's in here
 
-| File                                                       | What it does                                     |
-| ---------------------------------------------------------- | ------------------------------------------------ |
-| `js/app.js`                                                | The river, the loops and every screen            |
-| `js/energy.js`                                             | How loops and check-ins set the river's strength |
-| `js/camera.js`                                             | Looking around, and where constellations sit     |
-| `js/sort.js`                                               | Tells an idea, a loop and a repeat apart         |
-| `js/depth.js`                                              | Zooming into ideas without a limit               |
-| `js/theme.js`                                              | Turns three colors into a full, readable theme   |
-| `js/formats.js`                                            | Import and export                                |
-| `js/calendar.js`                                           | Reads calendar files, repeating events and zips  |
-| `js/stars.js`                                              | Groups, names, places and connects ideas         |
-| `js/sky.js`, `js/skyfx.js`, `js/scenery.js`, `js/night.js` | The idea board, its effects and the horizon      |
-| `js/ideas.js`                                              | Catching ideas, the sketch pad and board tools   |
-| `js/store.js`                                              | The private database                             |
-| `js/ai.js`, `js/ai-worker.js`                              | Voice and search by meaning                      |
-| `js/device.js`                                             | Installing, and backups                          |
-| `sw.js`                                                    | Lets the app open offline                        |
-| `serve.mjs`                                                | Runs it on your own computer                     |
-| `scripts/build.mjs`                                        | Builds the site and the downloads                |
+| File                                                       | What it does                                        |
+| ---------------------------------------------------------- | --------------------------------------------------- |
+| `js/app.js`                                                | The river, the loops and every screen               |
+| `js/energy.js`                                             | How loops and check-ins set the river's strength    |
+| `js/camera.js`                                             | Looking around, and where constellations sit        |
+| `js/sort.js`                                               | Tells an idea, a loop and a repeat apart            |
+| `js/depth.js`                                              | Zooming into ideas without a limit                  |
+| `js/theme.js`                                              | Turns three colors into a full, readable theme      |
+| `js/formats.js`                                            | Import and export                                   |
+| `js/calendar.js`                                           | Reads calendar files, repeating events and zips     |
+| `js/stars.js`                                              | Groups, names, places and connects ideas            |
+| `js/sky.js`, `js/skyfx.js`, `js/scenery.js`, `js/night.js` | The sky, its boards, the horizon and passing events |
+| `js/ideas.js`                                              | Catching ideas, the sketch pad and board tools      |
+| `js/store.js`                                              | The private database                                |
+| `js/ai.js`, `js/ai-worker.js`                              | Voice and search by meaning                         |
+| `js/device.js`                                             | Installing, and backups                             |
+| `sw.js`                                                    | Lets the app open offline                           |
+| `serve.mjs`                                                | Runs it on your own computer                        |
+| `scripts/build.mjs`                                        | Builds the site and the downloads                   |
 
 The app is plain HTML, CSS and JavaScript. To work on it, run `npm start` in this folder and open <http://localhost:4747>. Voice and search by meaning need the models, so for those run `npm run build` and then `node _site/serve.mjs`.
 

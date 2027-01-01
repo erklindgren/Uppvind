@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Uppvind",
   "short_name": "Uppvind",
-  "description": "Your open tasks as a river. Everything stays on your device.",
+  "description": "See where your energy is going, and get it back by closing what's open. Everything stays on your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

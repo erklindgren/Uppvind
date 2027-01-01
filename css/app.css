@@ -617,6 +617,26 @@ h3 {
   margin: 0;
   color: var(--dim);
 }
+#dAb details {
+  border-top: 1px solid var(--line);
+}
+#dAb summary {
+  min-height: 50px;
+  font-weight: 700;
+  text-decoration: none;
+}
+#dAb summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 24px;
+  font-weight: 400;
+}
+#dAb details[open] summary::after {
+  content: '\2212';
+}
+#dAb details dl {
+  padding-bottom: 14px;
+}
 #dAb a,
 #dSet a,
 #dInfo a {
@@ -624,8 +644,9 @@ h3 {
 }
 #dAb .row {
   position: sticky;
-  bottom: 0;
-  padding: 10px 0 4px;
+  bottom: -30px;
+  margin-bottom: -30px;
+  padding: 10px 0 30px;
   background: var(--sheet);
 }
 #dAb .go {

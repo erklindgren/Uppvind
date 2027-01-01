@@ -5,8 +5,20 @@
     <title>Uppvind: your energy as a river</title>
     <meta
       name="description"
-      content="Uppvind is a prototype task and project tracker drawn as a first-person ride over a river of water, fire or neon wireframe. Each open task is a whirlpool that pulls from the main current until you close it; big loops open up to show smaller loops inside. Repeating tasks live in a popup with schedules such as every day, certain days or every other day. A daily energy check sets how strong the river runs, and focus sessions time one loop. Rising up shows every open loop from above and every closed one behind you, gathering into the river as you travel back to today. Settings change the colors and import or export tasks. People add, close, park and search loops, and skip ahead a day to see overdue ones change color. Also: open loops app, to-do list, visual task manager."
+      content="See where your energy is going. Uppvind draws your energy as a river and each open task as a whirlpool pulling from it. Close one and the current comes back. Ideas wait overhead as constellations you can zoom into without end. Free, open source and private: no account, and everything stays on your device."
     />
+    <meta property="og:title" content="Uppvind: see where your energy is going" />
+    <meta
+      property="og:description"
+      content="Your energy as a river, open tasks as whirlpools, ideas as constellations. Free, open source and private."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://erklindgren.github.io/Uppvind/" />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/erklindgren/Uppvind/main/docs/river.jpg"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
@@ -571,13 +583,10 @@
           </div>
         </div>
         <p>
-          Swedish for updraft: the rising air that lifts you and keeps a fire fed. It shows your energy as a
-          river, what you've taken on as loops that draw from it, and what you might do as stars above.
+          See where your energy is going. It's a river, each open task is a whirlpool pulling from it, and
+          closing one sends the current back. Ideas wait overhead as constellations until you're ready.
         </p>
-        <p>
-          The river can be water, fire or a wireframe. Drag to look all the way around it. The stars stay
-          where they are, and each one can hold more, as deep as you like.
-        </p>
+        <p><i>Uppvind</i> is Swedish for updraft: the rising air that lifts you and keeps a fire fed.</p>
         <button class="go" id="about">How this works</button>
         <h3>Private by design</h3>
         <p>
@@ -620,162 +629,235 @@
     </dialog>
     <dialog id="dAb" aria-labelledby="h1ab">
       <div class="in">
-        <h2 id="h1ab" tabindex="-1">Open loops cost energy. Closing them gives it back.</h2>
-        <p><b>Uppvind</b> is Swedish for updraft: rising warm air that lifts you and keeps a fire fed.</p>
+        <h2 id="h1ab" tabindex="-1">See where your energy is going.</h2>
         <p>
-          This river is your energy. Every unfinished thing forks off it and feeds on it until you close it,
-          park it or let it go.
+          Every unfinished thing takes a little of it. Uppvind draws your energy as a river and each open task
+          as a whirlpool pulling from it. Close one, and its current flows back to you.
         </p>
-        <h3>What you're looking at</h3>
         <dl>
           <div>
-            <dt>The channel and the river</dt>
-            <dd>
-              The channel is your capacity: how much room today has. Your check-in sets it, and a busy
-              calendar narrows it. The river in it is your throughput: what's really moving once open loops
-              have drawn on it and closed ones have given back. A wide channel with a thin river means loops
-              are draining you. A narrow one running full means you're doing all today has room for. Getting
-              lost in something lifts the river over its banks.
-            </dd>
+            <dt>The river</dt>
+            <dd>Your energy today. Drag down to see what's ahead, or up for what you've closed.</dd>
           </div>
           <div>
-            <dt>Loops</dt>
+            <dt>Whirlpools</dt>
             <dd>
-              Each open task is a whirlpool, pulling energy out of the river and spinning it until you close
-              it. Big ones hold smaller ones. The longer the arm, the more you've said it matters. Tap one to
-              go inside, pinch it open, or scroll in over it. Keep going to go deeper, and do the opposite to
-              come back out. Press and hold a small one to close it. Drag down to pull later ones toward you,
-              or up to drift back through what you've closed.
-            </dd>
-          </div>
-          <div>
-            <dt>Looking around</dt>
-            <dd>
-              The view moves only when you move it. Drag sideways to circle the river, and turn all the way
-              round to face what you've closed. Drag the sky up or down to look higher or from overhead. Two
-              fingers, or a right-click drag, do both at once. The button with a head on it faces you forward
-              again.
-            </dd>
-          </div>
-          <div>
-            <dt>Water, fire or wireframe</dt>
-            <dd>
-              Choose how the river looks in Settings. Each look remembers its own colors. Everything works the
-              same in all three.
-            </dd>
-          </div>
-          <div>
-            <dt>Overdue loops</dt>
-            <dd>
-              Their color turns a little more each day, from the tip back, until it has changed all through
-              after a week. Spikes grow too, and they pull a bit harder each day, for up to a week. You can
-              change the color in Settings. On a low energy day that extra pull pauses. Closing it, parking it
-              or giving it a new date calms it.
+              Your open tasks, called loops. Tap one for its details, or press and hold a single one to close
+              it. Big ones hold smaller ones inside.
             </dd>
           </div>
           <div>
             <dt>The sky</dt>
             <dd>
-              Ideas, before they ask anything of you. Double-tap open sky to start a constellation there.
-              Related ones gather into constellations. Pinch one open to zoom in, and keep going: you never
-              have to tap. Drag one across the sky to give it a new place. Or tap it for its name, or hold it
-              to fly there. With a mouse, scroll over it. Once inside, it's a whiteboard: double-tap anywhere
-              to add a star, or pick a tool and tap. Double-tap a star to go into its own board. Zoom out and
-              everything you added becomes part of the constellation. Every star can hold more stars, notes,
-              photos, sketches and links, with no last level. Each constellation keeps its place, so you can
-              learn where things are. Turn or look up to find more. Drag a star or a whole constellation down
-              to the river to make it a loop. Its star burns while the loop is open and turns gold when you
-              close it.
-            </dd>
-          </div>
-          <div>
-            <dt>Rise up, the cloud</dt>
-            <dd>
-              See every open loop from above. Choose List to group them by what each one needs. Scroll down
-              for your past: each closed loop flows back in, and the river grows as you near today.
+              Ideas, which ask nothing of you. They gather into constellations. Drag one down to the river
+              when you're ready to take it on.
             </dd>
           </div>
           <div>
             <dt>The + button</dt>
             <dd>
-              Write anything. It works out whether that's an idea, a loop or something that repeats, and one
-              tap changes its mind. Dates, "every Tuesday" and "first this, then that" lists all work.
-            </dd>
-          </div>
-          <div>
-            <dt>Calendar</dt>
-            <dd>
-              What repeats is at the top, with how much you've done today. Small dots are loops due that day.
-              The bar under a date fills with the hours already booked on your own calendar, once you import
-              it.
-            </dd>
-          </div>
-          <div>
-            <dt>Energy icon</dt>
-            <dd>An ember for low, a flame for okay, a blaze for good. Tap it to change your check-in.</dd>
-          </div>
-          <div>
-            <dt>Keyboard</dt>
-            <dd>
-              N adds anything, I adds an idea, R shows what repeats, S opens the sky, / finds anything, L
-              opens the list, M the month and T returns to today. With a loop selected, C closes it and P
-              parks it. The up and down arrows travel the river. Left and right turn you, and Shift with up or
-              down tilts the view.
+              Write anything. It works out whether that's an idea, a loop or something that repeats. If it
+              guesses wrong, one tap fixes it.
             </dd>
           </div>
         </dl>
-        <h3>The ideas behind it</h3>
-        <dl>
-          <div>
-            <dt>Unfinished goals intrude</dt>
-            <dd>
-              In experiments, unmet goals caused stray thoughts and hurt performance on unrelated tasks.
-              Making a specific plan removed the effect, which is why parking a loop calms it.
-              <a href="https://pubmed.ncbi.nlm.nih.gov/21688924/">Masicampo and Baumeister, 2011</a>
-            </dd>
-          </div>
-          <div>
-            <dt>We're drawn back to what we started</dt>
-            <dd>
-              Known as the Ovsiankina effect. A 2025 review found it holds up as a general tendency. That's
-              why each loop keeps a note of where you left off.
-              <a href="https://www.kog.psy.unibe.ch/e48276/e1785865/s41599-025-05000-w1_ger.pdf"
-                >Ghibellini and Meier, 2025</a
-              >
-            </dd>
-          </div>
-          <div>
-            <dt>Small wins build momentum</dt>
-            <dd>
-              People got through an unpleasant task faster when its parts ran from smallest to largest. So
-              small loops come first. <a href="https://www.nber.org/papers/w20125">Brown and Lahey, 2014</a>
-            </dd>
-          </div>
-          <div>
-            <dt>But easy tasks can become a hiding place</dt>
-            <dd>
-              Hospital doctors who favored easier cases looked faster at first, but did worse once difficulty
-              was counted. So a big loop swells the river more than a small one.
-              <a href="https://pubsonline.informs.org/doi/10.1287/mnsc.2019.3419">KC and colleagues, 2020</a>
-            </dd>
-          </div>
-          <div>
-            <dt>Flow</dt>
-            <dd>
-              Mihaly Csikszentmihalyi's name for being fully absorbed in something. One question after a focus
-              session tracks it, in place of a long form.
-            </dd>
-          </div>
-        </dl>
-        <h3>What it can't claim</h3>
-        <p>
-          The river is a picture, not a measurement. How much each loop pulls, how fast overdue grows and how
-          much carries over to tomorrow are design choices, not findings.
-        </p>
-        <p>
-          You may have heard that we remember unfinished tasks better, called the Zeigarnik effect. The same
-          2025 review found that isn't reliably true, so nothing here depends on it.
-        </p>
+        <p>Everything stays on this device. There's no account.</p>
+        <h3>More when you want it</h3>
+        <details>
+          <summary>Loops and your energy</summary>
+          <dl>
+            <div>
+              <dt>The channel and the river</dt>
+              <dd>
+                The channel is your capacity: how much room today has. Your check-in sets it, and a busy
+                calendar narrows it. The river in it is your throughput: what's really moving once open loops
+                have drawn on it and closed ones have given back. A wide channel with a thin river means loops
+                are draining you. A narrow one running full means you're doing all today has room for. Getting
+                lost in something lifts the river over its banks.
+              </dd>
+            </div>
+            <div>
+              <dt>Going inside</dt>
+              <dd>
+                A loop that holds others opens when you tap it, pinch it open or scroll in over it. Keep going
+                to go deeper. Pinch closed or scroll out to come back.
+              </dd>
+            </div>
+            <div>
+              <dt>The arm</dt>
+              <dd>
+                The longer a loop's arm, the more you've said it matters. Set that in its details. It changes
+                the picture, not how hard the loop pulls.
+              </dd>
+            </div>
+            <div>
+              <dt>Overdue</dt>
+              <dd>
+                A late loop's color turns a little more each day, from the tip back, for a week. Spikes grow,
+                and it pulls a bit harder. On a low energy day that extra pull pauses. Closing it, parking it
+                or giving it a new date calms it.
+              </dd>
+            </div>
+            <div>
+              <dt>Repeating</dt>
+              <dd>Habits and chores live at the top of the calendar and come back fresh each time.</dd>
+            </div>
+            <div>
+              <dt>Your check-in</dt>
+              <dd>
+                The energy icon is an ember for low, a flame for okay and a blaze for good. Tap it any time to
+                change it.
+              </dd>
+            </div>
+          </dl>
+        </details>
+        <details>
+          <summary>The sky and its boards</summary>
+          <dl>
+            <div>
+              <dt>Starting a constellation</dt>
+              <dd>
+                Double-tap open sky and name it. It waits as a faint ring until you add stars. Ideas you add
+                with + find a constellation by themselves when they fit one.
+              </dd>
+            </div>
+            <div>
+              <dt>A board inside each one</dt>
+              <dd>
+                Pinch a constellation open, tap it twice, or scroll in over it. Inside, double-tap anywhere to
+                add a star, or pick a tool and tap: sticky note, text, shape or sketch. The + has photos,
+                scans, videos, tables and links.
+              </dd>
+            </div>
+            <div>
+              <dt>Levels</dt>
+              <dd>
+                Every star has a board of its own. Double-tap it, or just keep zooming. There's no last level.
+                Zoom back out and notes and shapes become stars too.
+              </dd>
+            </div>
+            <div>
+              <dt>Places</dt>
+              <dd>
+                Constellations stay where they are, so you can learn your sky. Drag one somewhere else and it
+                stays there instead.
+              </dd>
+            </div>
+            <div>
+              <dt>Into the river</dt>
+              <dd>
+                Drag a star or a whole constellation down to the river to make it a loop. Its star burns while
+                the loop is open and turns gold when you close it.
+              </dd>
+            </div>
+          </dl>
+        </details>
+        <details>
+          <summary>Getting around</summary>
+          <dl>
+            <div>
+              <dt>Looking around</dt>
+              <dd>
+                The view moves only when you move it. Drag sideways to circle the river, and turn all the way
+                round to face what you've closed. Drag the sky to look straight up, or down from overhead. Two
+                fingers, or a right-click drag, do both at once. The button with a head on it faces you
+                forward again.
+              </dd>
+            </div>
+            <div>
+              <dt>Rise up, the cloud</dt>
+              <dd>
+                See every open loop from above. Choose List to group them by what each one needs. Scroll down
+                for your past.
+              </dd>
+            </div>
+            <div>
+              <dt>Find, the magnifying glass</dt>
+              <dd>
+                Finds any loop or idea by its words or, once you've loaded search by meaning, by what it's
+                about.
+              </dd>
+            </div>
+            <div>
+              <dt>Calendar</dt>
+              <dd>
+                Dots are loops due that day. The bar under a date fills with hours already booked, once you
+                import your own calendar.
+              </dd>
+            </div>
+            <div>
+              <dt>How it looks</dt>
+              <dd>
+                Settings has water, fire and wireframe rivers, each with its own colors, and five horizons.
+                Hold still stops all motion. There's a plain list, too.
+              </dd>
+            </div>
+            <div>
+              <dt>Keyboard</dt>
+              <dd>
+                N adds anything, I adds an idea, S opens the sky, / finds, R shows what repeats, L the list, M
+                the month and T returns to today. With a loop selected, C closes it and P parks it. Up and
+                down travel the river, left and right turn you, and Shift with up or down tilts the view.
+              </dd>
+            </div>
+          </dl>
+        </details>
+        <details>
+          <summary>The research behind it</summary>
+          <dl>
+            <div>
+              <dt>Unfinished goals intrude</dt>
+              <dd>
+                In experiments, unmet goals caused stray thoughts and hurt performance on unrelated tasks.
+                Making a specific plan removed the effect, which is why parking a loop calms it.
+                <a href="https://pubmed.ncbi.nlm.nih.gov/21688924/">Masicampo and Baumeister, 2011</a>
+              </dd>
+            </div>
+            <div>
+              <dt>We're drawn back to what we started</dt>
+              <dd>
+                Known as the Ovsiankina effect. A 2025 review found it holds up as a general tendency. That's
+                why each loop keeps a note of where you left off.
+                <a href="https://www.kog.psy.unibe.ch/e48276/e1785865/s41599-025-05000-w1_ger.pdf"
+                  >Ghibellini and Meier, 2025</a
+                >
+              </dd>
+            </div>
+            <div>
+              <dt>Small wins build momentum</dt>
+              <dd>
+                People got through an unpleasant task faster when its parts ran from smallest to largest. So
+                small loops come first. <a href="https://www.nber.org/papers/w20125">Brown and Lahey, 2014</a>
+              </dd>
+            </div>
+            <div>
+              <dt>But easy tasks can become a hiding place</dt>
+              <dd>
+                Hospital doctors who favored easier cases looked faster at first, but did worse once
+                difficulty was counted. So a big loop swells the river more than a small one.
+                <a href="https://pubsonline.informs.org/doi/10.1287/mnsc.2019.3419"
+                  >KC and colleagues, 2020</a
+                >
+              </dd>
+            </div>
+            <div>
+              <dt>Flow</dt>
+              <dd>
+                Mihaly Csikszentmihalyi's name for being fully absorbed in something. One question after a
+                focus session tracks it, in place of a long form.
+              </dd>
+            </div>
+            <div>
+              <dt>What it can't claim</dt>
+              <dd>
+                The river is a picture, not a measurement. How much each loop pulls, how fast overdue grows
+                and how much carries over to tomorrow are design choices, not findings. You may have heard
+                that we remember unfinished tasks better, called the Zeigarnik effect. The same 2025 review
+                found that isn't reliably true, so nothing here depends on it.
+              </dd>
+            </div>
+          </dl>
+        </details>
         <p>This isn't medical or mental health care.</p>
         <div class="row">
           <button class="go" data-x id="abgo">Start</button><button id="abfresh" hidden>Start fresh</button>
