@@ -37,27 +37,49 @@ function load(type, say) {
 
 const CHUNK = 16000 * 25;
 
+// Splits a recording wherever there's a quarter second of quiet.
+function phrases(a, top) {
+  const step = 800,
+    out = [];
+  let from = -1,
+    quiet = 0;
+  for (let i = 0; i < a.length; i += step) {
+    let m = 0;
+    for (let j = i; j < Math.min(a.length, i + step); j++) m = Math.max(m, Math.abs(a[j]));
+    if (m > top * 0.07) {
+      if (from < 0) from = i;
+      quiet = 0;
+    } else if (from >= 0 && ++quiet >= 5) {
+      out.push(a.subarray(from, i - step * 3));
+      from = -1;
+    }
+  }
+  if (from >= 0) out.push(a.subarray(from));
+  return out.filter((p) => p.length > 5600);
+}
+
 // A little quiet on each side helps the small model when a recording starts or
-// stops mid-word. If it still hears nothing, start a moment later and try again.
+// stops mid-word. If it still hears nothing, it listens one phrase at a time.
 async function hear(model, part) {
   let top = 0;
   for (const v of part) top = Math.max(top, Math.abs(v));
   if (top < 0.004) return '';
-  const gain = Math.min(8, 0.7 / top);
-  for (const [skip, quiet] of [
-    [0, 0.35],
-    [0.45, 0.5],
-    [0.9, 0.2],
-  ]) {
-    const from = Math.round(skip * 16000),
-      pad = Math.round(quiet * 16000);
-    if (part.length - from < 4000) break;
-    const a = new Float32Array(part.length - from + pad * 2);
-    for (let i = from; i < part.length; i++) a[i - from + pad] = part[i] * gain;
-    const text = (await model(a)).text.trim();
-    if (/[\p{L}\p{N}]/u.test(text)) return text.replace(/[♪♫]+/g, '').trim();
+  const listen = async (p, quiet, loud) => {
+    const pad = Math.round(quiet * 16000),
+      gain = Math.min(8, loud / top),
+      a = new Float32Array(p.length + pad * 2);
+    for (let i = 0; i < p.length; i++) a[i + pad] = p[i] * gain;
+    const text = (await model(a)).text.replace(/[♪♫]+/g, '').trim();
+    return /[\p{L}\p{N}]/u.test(text) ? text : '';
+  };
+  const whole = (await listen(part, 0.35, 0.7)) || (await listen(part.subarray(7200), 0.5, 0.5));
+  if (whole) return whole;
+  const out = [];
+  for (const p of phrases(part, top)) {
+    const t = (await listen(p, 0.3, 0.7)) || (await listen(p, 0.6, 0.35));
+    if (t) out.push(t);
   }
-  return '';
+  return out.join(' ');
 }
 
 const run = {
