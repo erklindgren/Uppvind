@@ -1,0 +1,1347 @@
+// The idea sky: constellations above the horizon, and the endless board you fly into.
+import { getMedia, putMedia } from './store.js';
+import { drawScene } from './scenery.js';
+import { makeFx } from './skyfx.js';
+import { BOARD, INNER, glow, lines, nameFor, patch, place, radius, readIdea, spot } from './stars.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+const rgb = (c, a = 1) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')} / ${a})`;
+const GOLD = [1, 0.86, 0.5];
+
+export function makeSky(api) {
+  const cv = $('sky'),
+    c = cv.getContext('2d'),
+    box = $('skyb'),
+    cam = { x: 0, y: 0, s: 1 },
+    ride = new Map(),
+    pool = new Map(),
+    pics = new Map();
+  let on = false, // is the board open
+    e = 0, // 0 in the ride, 1 on the board
+    to = null, // where the camera is flying
+    at = null, // { g } or { s }: what we flew into
+    sel = null, // { g } or { s }: what is picked
+    joining = null, // a star waiting for its other end
+    drag = null,
+    named = null,
+    T = 0,
+    W = 390,
+    H = 700,
+    hz = 200,
+    scene = null,
+    sceneKey = '',
+    byId = new Map(),
+    inside = new Map(),
+    groups = new Map(),
+    loops = new Map(),
+    gloops = new Map(),
+    nodes = [];
+  const sky = () => api.S().sky;
+  const star = (id) => byId.get(id);
+  const kids = (id) => inside.get(id) || [];
+  const everything = (gid) => groups.get(gid) || [];
+  const members = (gid) => everything(gid).filter((s) => !BOARD.has(s.k));
+
+  /* ---------- keeping up with the data ---------- */
+  function sync() {
+    const k = sky();
+    byId = new Map(k.s.map((s) => [s.id, s]));
+    inside = new Map();
+    groups = new Map(k.g.map((g) => [g.id, []]));
+    for (const s of k.s) {
+      if (s.p != null) {
+        if (!inside.has(s.p)) inside.set(s.p, []);
+        inside.get(s.p).push(s);
+      } else if (s.g != null) groups.get(s.g)?.push(s);
+    }
+    loops = new Map();
+    gloops = new Map();
+    api.walk(api.S().t, (o) => {
+      if (o.s === 'gone') return;
+      for (const [m, id] of [
+        [loops, o.star],
+        [gloops, o.con],
+      ])
+        if (id) {
+          const x = m.get(id) || { open: null, done: 0 };
+          if (o.s === 'done') x.done++;
+          else x.open = o;
+          m.set(id, x);
+        }
+    });
+    if (at && !(at.g ? groups.has(at.g) : star(at.s))) at = null;
+    if (sel && !(sel.g ? groups.has(sel.g) : star(sel.s))) pick(null);
+    ui();
+  }
+  const state = (s) => {
+    const l = loops.get(s.id);
+    return !l ? 'idea' : l.open ? 'burn' : 'done';
+  };
+  const all = (list) => list.flatMap((s) => [s, ...all(kids(s.id))]);
+  function tallyOf(gid) {
+    const a = all(members(gid)).filter((s) => s.k === 'idea');
+    return {
+      n: a.length,
+      burn: a.filter((s) => state(s) === 'burn').length,
+      done: a.filter((s) => state(s) === 'done').length,
+    };
+  }
+  function about(gid) {
+    const t = tallyOf(gid);
+    return [
+      t.n + (t.n === 1 ? ' idea' : ' ideas'),
+      t.burn ? t.burn + ' in the river' : '',
+      t.done ? t.done + ' done' : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+  }
+  const touch = (s) => {
+    const now = Date.now();
+    for (let x = s; x; x = x.p != null ? star(x.p) : null) {
+      x.seen = now;
+      const g = x.g != null && sky().g.find((y) => y.id === x.g);
+      if (g) g.seen = now;
+    }
+  };
+
+  /* ---------- where things are ---------- */
+  const group = (id) => sky().g.find((g) => g.id === id);
+  // A root star's place in the whole sky.
+  const world = (s) => {
+    if (s.p != null) {
+      const p = world(star(s.p));
+      return { x: p.x + s.x * INNER * p.k, y: p.y + s.y * INNER * p.k, k: p.k * INNER };
+    }
+    const g = s.g != null ? group(s.g) : null;
+    return { x: (g ? g.x : 0) + s.x, y: (g ? g.y : 0) + s.y, k: 1 };
+  };
+  const midY = () => H * 0.47;
+  // The scale at which something just fits, wide or tall.
+  const snug = (m) => Math.min((W - 24) / (2 * m.hw), (H * 0.66) / (2 * m.hh));
+  const room = () => Math.min(W - 40, H * 0.56);
+  function view(t) {
+    if (!t) {
+      const pts = sky()
+        .s.filter((s) => s.p == null)
+        .map(world);
+      if (!pts.length) return { x: 0, y: 0, s: 1 };
+      const xs = pts.map((p) => p.x),
+        ys = pts.map((p) => p.y),
+        w = Math.max(...xs) - Math.min(...xs) + 260,
+        h = Math.max(...ys) - Math.min(...ys) + 260;
+      return {
+        x: (Math.max(...xs) + Math.min(...xs)) / 2,
+        y: (Math.max(...ys) + Math.min(...ys)) / 2,
+        s: Math.min(1.1, W / w, (H * 0.68) / h),
+      };
+    }
+    if (t.g) {
+      const g = group(t.g),
+        m = middle(t.g, true);
+      return { x: g.x + m.x, y: g.y + m.y, s: Math.min(1.5, snug(m)) };
+    }
+    const s = star(t.s),
+      p = world(s),
+      a = reach([{ x: 0, y: 0 }, ...kids(s.id)]),
+      u = INNER * p.k;
+    return { x: p.x + a.x * u, y: p.y + a.y * u, s: Math.min(snug(a), room() / 300) / u };
+  }
+  // The middle and reach of a constellation, which may not be where it started.
+  const middle = (gid, every) => reach(every ? everything(gid) : members(gid));
+  function reach(a) {
+    if (!a.length) return { x: 0, y: 0, hw: 90, hh: 90, r: 90 };
+    const w = (s) => (s.w || 0) / 2,
+      h = (s) => (s.h || 0) / 2,
+      x0 = Math.min(...a.map((s) => s.x - w(s))),
+      x1 = Math.max(...a.map((s) => s.x + w(s))),
+      y0 = Math.min(...a.map((s) => s.y - h(s))),
+      y1 = Math.max(...a.map((s) => s.y + h(s)));
+    const hw = Math.max(80, (x1 - x0) / 2 + 66),
+      hh = Math.max(80, (y1 - y0) / 2 + 66);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, hw, hh, r: Math.max(hw, hh) };
+  }
+  // Recent attention earns the middle of the sky. The rest take turns at the edges.
+  function slots() {
+    const now = Date.now(),
+      a = sky()
+        .g.filter((g) => members(g.id).length)
+        .map((g) => [g, glow(g.seen, now) + (tallyOf(g.id).burn ? 0.35 : 0)])
+        .sort((p, q) => q[1] - p[1])
+        .map((p) => p[0]),
+      top = Math.min(94, hz * 0.42),
+      y = (top + hz * 0.8) / 2,
+      tall = hz * 0.8 - top,
+      out = new Map(),
+      put = (g, x, dy, size, alpha) => {
+        const m = middle(g.id);
+        out.set(g.id, { x: W * x, y: y + tall * dy, s: size / (2 * m.r), a: alpha, size, mx: m.x, my: m.y });
+      };
+    if (a[0]) put(a[0], 0.5, 0, Math.min(W * 0.36, tall * 1.5), 1);
+    if (a[1]) put(a[1], 0.17, 0.1, Math.min(W * 0.24, tall * 0.95), 0.85);
+    if (a[2]) put(a[2], 0.84, 0.02, Math.min(W * 0.24, tall * 0.95), 0.8);
+    const rest = a.slice(3),
+      edge = [
+        [0.325, -0.38],
+        [0.69, 0.38],
+        [0.675, -0.42],
+      ],
+      n = Math.ceil(rest.length / edge.length);
+    if (n) {
+      const turn = Math.floor(T / 26) % n;
+      rest
+        .slice(turn * edge.length, (turn + 1) * edge.length)
+        .forEach((g, i) => put(g, ...edge[i], Math.min(44, tall * 0.5), 0.42));
+    }
+    return out;
+  }
+
+  /* ---------- drawing ---------- */
+  const spr = new Map();
+  function sprite(col) {
+    const k = col.join();
+    if (!spr.has(k)) {
+      const s = el('canvas');
+      s.width = s.height = 64;
+      const x = s.getContext('2d'),
+        g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, rgb(col, 1));
+      g.addColorStop(0.16, rgb(col, 0.75));
+      g.addColorStop(0.45, rgb(col, 0.16));
+      g.addColorStop(1, rgb(col, 0));
+      x.fillStyle = g;
+      x.fillRect(0, 0, 64, 64);
+      spr.set(k, s);
+    }
+    return spr.get(k);
+  }
+  const DUST = Array.from({ length: 150 }, (_, i) => [
+    (i * 0.61803) % 1,
+    (i * 0.7548776) % 1,
+    0.35 + ((i * 0.5698) % 1) * 0.9,
+    i * 2.1,
+  ]);
+  function size(w, h, horizon) {
+    const r = Math.min(2, devicePixelRatio || 1);
+    W = w;
+    H = h;
+    hz = horizon;
+    cv.width = W * r;
+    cv.height = H * r;
+    c.setTransform(r, 0, 0, r, 0, 0);
+    sceneKey = '';
+  }
+  function scenery() {
+    const TH = api.TH(),
+      kind = api.S().scene || 'Mountains',
+      key = [kind, W, hz, TH.css['--bg'], TH.css['--b1']].join();
+    if (key === sceneKey) return;
+    sceneKey = key;
+    const r = Math.min(2, devicePixelRatio || 1);
+    scene = el('canvas');
+    scene.width = W * r;
+    scene.height = (hz + 4) * r;
+    const x = scene.getContext('2d');
+    x.scale(r, r);
+    drawScene(x, kind, W, hz, TH);
+  }
+
+  // alpha is how much of the ride is showing: 0 from above or inside a loop.
+  function draw(d, alpha) {
+    const still = api.still(),
+      TH = api.TH();
+    T += d;
+    const want = on ? 1 : 0;
+    e = still ? want : Math.abs(want - e) < 0.003 ? want : e + (want - e) * Math.min(1, d * 5);
+    const k = e * e * (3 - 2 * e);
+    c.clearRect(0, 0, W, H);
+    cv.style.visibility = box.style.visibility = alpha > 0.02 || k > 0 ? 'visible' : 'hidden';
+    if (alpha <= 0.02 && !k && !fx.busy) return;
+    if (to) {
+      const f = still ? 1 : Math.min(1, d * 5);
+      cam.s *= Math.pow(to.s / cam.s, f);
+      cam.x = lerp(cam.x, to.x, Math.min(1, f * 1.35));
+      cam.y = lerp(cam.y, to.y, Math.min(1, f * 1.35));
+      if (Math.abs(Math.log(to.s / cam.s)) < 0.004 && Math.hypot(to.x - cam.x, to.y - cam.y) * cam.s < 0.5)
+        to = null;
+    }
+    if (k > 0) {
+      const g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, rgb(TH.top));
+      g.addColorStop(1, rgb(TH.low));
+      c.globalAlpha = k;
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+    }
+    const ink = TH.light ? [0.2, 0.14, 0.2] : [1, 0.96, 0.9];
+    // Distant dust, drifting a little as you move so the sky feels deep.
+    if (k > 0) {
+      c.fillStyle = rgb(ink);
+      for (const [x, y, r, ph] of DUST) {
+        const sx = (((x * W - cam.x * cam.s * 0.03 * r) % W) + W) % W,
+          sy = (((y * H - cam.y * cam.s * 0.03 * r) % H) + H) % H;
+        c.globalAlpha = k * (0.22 + 0.16 * Math.sin(T * 0.8 + ph)) * r;
+        c.fillRect(sx, sy, r, r);
+      }
+    }
+    // Each constellation slides between its small place in the ride and its real one.
+    const sl = slots();
+    for (const g of sky().g) {
+      const t = sl.get(g.id) || null;
+      let r = ride.get(g.id);
+      if (!r)
+        ride.set(g.id, (r = { ...(t || { x: W / 2, y: hz * 0.5, s: 0.2, size: 40, mx: 0, my: 0 }), a: 0 }));
+      const f = still ? 1 : Math.min(1, d * 1.6);
+      if (t) {
+        if (r.a < 0.03) Object.assign(r, t, { a: r.a });
+        for (const q of ['x', 'y', 's', 'size', 'mx', 'my']) r[q] = lerp(r[q], t[q], f);
+      }
+      r.a = lerp(r.a, t ? t.a : 0, f);
+    }
+    nodes = [];
+    const mid = midY();
+    const view = (s, g) => {
+      const bx = (g ? g.x : 0) + s.x,
+        by = (g ? g.y : 0) + s.y,
+        b = [(bx - cam.x) * cam.s + W / 2, (by - cam.y) * cam.s + mid, cam.s];
+      if (k === 1) return [...b, 1];
+      if (!g)
+        return [
+          ((s.id * 0.618) % 1) * W * 0.9 + W * 0.05,
+          (0.45 + 0.3 * ((s.id * 0.37) % 1)) * hz,
+          0.2,
+          0.55,
+        ].map((v, i) => (i < 3 ? lerp(v, b[i], k) : lerp(v, 1, k)));
+      const r = ride.get(g.id),
+        bob = still ? 0 : Math.sin(T * 0.5 + (g.id % 7)) * 1.5,
+        dx = drag?.ride === g.id ? drag.dx : 0,
+        dy = drag?.ride === g.id ? drag.dy : 0,
+        a = [r.x + (s.x - r.mx) * r.s + dx, r.y + (s.y - r.my) * r.s + bob + dy, r.s];
+      return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), a[2] * Math.pow(b[2] / a[2], k), lerp(r.a, 1, k)];
+    };
+    const walk = (s, x, y, sc, a, depth) => {
+      const px = sc * 120;
+      nodes.push({ s, x, y, sc, a, depth });
+      if (px < 9) return;
+      const ks = kids(s.id);
+      if (!ks.length) return;
+      const r = (radius(ks) + 200) * sc * INNER;
+      if (x + r < 0 || x - r > W || y + r < 0 || y - r > H) return;
+      for (const q of ks) walk(q, x + q.x * INNER * sc, y + q.y * INNER * sc, sc * INNER, a, depth + 1);
+    };
+    const fade = lerp(alpha, 1, k);
+    for (const g of sky().g)
+      if (k > 0 || ride.get(g.id).a > 0.02)
+        for (const s of k > 0 ? everything(g.id) : members(g.id)) walk(s, ...view(s, g), 0);
+    for (const s of sky().s) if (s.p == null && s.g == null) walk(s, ...view(s, null), 0);
+    const pos = new Map(nodes.map((n) => [n.s.id, n]));
+    // Lines first.
+    const line = (a, b, mine, w = 1) => {
+      const p = pos.get(a.id),
+        q = pos.get(b.id);
+      if (!p || !q) return;
+      const lit = state(a) !== 'idea' && state(b) !== 'idea';
+      c.globalAlpha = fade * Math.min(p.a, q.a) * (mine ? 0.7 : lit ? 0.6 : 0.3) * w;
+      c.strokeStyle = rgb(lit ? (state(a) === 'done' && state(b) === 'done' ? GOLD : TH.flame[2]) : ink);
+      c.lineWidth = mine ? 1.8 : 1.1;
+      c.beginPath();
+      const dx = q.x - p.x,
+        dy = q.y - p.y,
+        l = Math.hypot(dx, dy) || 1,
+        o = Math.min(l * 0.3, 7);
+      c.moveTo(p.x + (dx / l) * o, p.y + (dy / l) * o);
+      c.lineTo(q.x - (dx / l) * o, q.y - (dy / l) * o);
+      c.stroke();
+    };
+    // Connectors between board items stop at their edges and carry an arrowhead.
+    const flow = (a, b) => BOARD.has(a.k) || BOARD.has(b.k);
+    const edge = (n, tx, ty) => {
+      const box2 = BOARD.has(n.s.k),
+        w = box2 ? ((n.s.w || 120) / 2) * n.sc + 5 : 12,
+        h = box2 ? ((n.s.h || 80) / 2) * n.sc + 5 : 12,
+        dx = tx - n.x,
+        dy = ty - n.y,
+        f = Math.min(w / (Math.abs(dx) || 1e-6), h / (Math.abs(dy) || 1e-6), 1);
+      return [n.x + dx * f, n.y + dy * f];
+    };
+    const arrow = (a, b) => {
+      const p = pos.get(a.id),
+        q = pos.get(b.id);
+      if (!p || !q || k < 0.3) return;
+      const [x1, y1] = edge(p, q.x, q.y),
+        [x2, y2] = edge(q, p.x, p.y),
+        t = Math.atan2(y2 - y1, x2 - x1),
+        z = Math.max(5, Math.min(13, 11 * p.sc));
+      c.globalAlpha = k * 0.85;
+      c.strokeStyle = c.fillStyle = rgb(ink);
+      c.lineWidth = Math.max(1.2, Math.min(3, 2 * p.sc));
+      c.beginPath();
+      c.moveTo(x1, y1);
+      c.lineTo(x2 - Math.cos(t) * z * 0.8, y2 - Math.sin(t) * z * 0.8);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(x2, y2);
+      c.lineTo(x2 - Math.cos(t - 0.45) * z, y2 - Math.sin(t - 0.45) * z);
+      c.lineTo(x2 - Math.cos(t + 0.45) * z, y2 - Math.sin(t + 0.45) * z);
+      c.fill();
+    };
+    if (k > 0.3) tidy(k, ink);
+    for (const g of sky().g) for (const l of lines(members(g.id))) line(...l);
+    for (const n of nodes) {
+      const ks = kids(n.s.id);
+      if (ks.length && n.sc * 120 > 30) {
+        for (const q of ks) if (!BOARD.has(q.k)) line(n.s, q, false, 0.55);
+        for (const [a, b, m] of lines(ks)) if (m && !flow(a, b)) line(a, b, true);
+      }
+      // Connections that reach across constellations.
+      for (const id of n.s.links || []) {
+        const b = star(id);
+        if (!b) continue;
+        if (flow(n.s, b)) arrow(n.s, b);
+        else if (b.g !== n.s.g || b.p !== n.s.p) line(n.s, b, true, 0.6);
+      }
+    }
+    // Then stars.
+    c.globalCompositeOperation = TH.light ? 'source-over' : 'lighter';
+    for (const n of nodes) {
+      if (BOARD.has(n.s.k) || n.x < -60 || n.x > W + 60 || n.y < -60 || n.y > H + 60) continue;
+      const st = state(n.s),
+        col = st === 'burn' ? TH.flame[2] : st === 'done' ? GOLD : ink,
+        warm = Math.min(
+          1,
+          kids(n.s.id).length * 0.14 + (n.s.note ? 0.15 : 0) + glow(n.s.seen, Date.now()) * 0.3,
+        ),
+        grow = Math.min(2.1, 0.62 + Math.sqrt(n.sc) * 0.85),
+        tw = still ? 1 : 0.9 + 0.1 * Math.sin(T * (st === 'burn' ? 4.2 : 1.1) + n.s.id),
+        r = (5.5 + warm * 5 + (st !== 'idea' ? 3 : 0)) * grow * Math.pow(0.82, n.depth) * tw;
+      c.globalAlpha = fade * n.a * (0.72 + 0.28 * warm);
+      c.drawImage(sprite(col), n.x - r * 2, n.y - r * 2, r * 4, r * 4);
+      // A crisp point in the glow keeps it a star and not a smudge.
+      c.globalAlpha = fade * n.a;
+      c.fillStyle = rgb(st === 'idea' ? ink : st === 'done' ? GOLD : TH.flame[3]);
+      c.beginPath();
+      c.arc(n.x, n.y, Math.max(0.9, r * 0.24), 0, 6.283);
+      c.fill();
+      if (st === 'done' || (sel?.s === n.s.id && k > 0.5) || joining === n.s.id) {
+        c.globalAlpha = fade * n.a * 0.8;
+        c.strokeStyle = rgb(st === 'done' ? GOLD : ink);
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.arc(n.x, n.y, r * 1.5 + 3, 0, 6.283);
+        c.stroke();
+      }
+    }
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    scenery();
+    if (scene && alpha > 0.02 && k < 1) {
+      c.globalAlpha = alpha;
+      c.drawImage(scene, 0, k * H * 0.5, W, hz + 4);
+      c.globalAlpha = 1;
+    }
+    let held2 = null;
+    if (drag?.px != null) {
+      const from = on ? H * 0.45 : hz * 0.7,
+        end = on ? H - 92 : hz + 36;
+      held2 = { x: drag.px, y: drag.py, h: Math.max(0, Math.min(1, (drag.py - from) / (end - from))) };
+    }
+    fx.draw(d, TH, ink, held2);
+    dom(k, fade, pos);
+  }
+  const fx = makeFx(c, sprite, api);
+
+  /* ---------- grid and guides ---------- */
+  function tidy(k, ink) {
+    if (api.S().grid) {
+      let u = 40 * cam.s;
+      while (u < 22) u *= 4;
+      while (u > 110) u /= 4;
+      const ox = (((W / 2 - cam.x * cam.s) % u) + u) % u,
+        oy = (((midY() - cam.y * cam.s) % u) + u) % u;
+      c.globalAlpha = k * 0.24;
+      c.fillStyle = rgb(ink);
+      for (let x = ox; x < W; x += u) for (let y = oy; y < H; y += u) c.fillRect(x - 0.7, y - 0.7, 1.5, 1.5);
+    }
+    if (!drag?.guide) return;
+    c.globalAlpha = 0.9;
+    c.strokeStyle = api.TH().css['--late'];
+    c.lineWidth = 1;
+    c.setLineDash([5, 4]);
+    c.beginPath();
+    if (drag.guide.x != null) {
+      c.moveTo(drag.guide.x, 0);
+      c.lineTo(drag.guide.x, H);
+    }
+    if (drag.guide.y != null) {
+      c.moveTo(0, drag.guide.y);
+      c.lineTo(W, drag.guide.y);
+    }
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  /* ---------- buttons and labels over the drawing ---------- */
+  function item(key, make) {
+    let x = pool.get(key);
+    if (!x) {
+      pool.set(key, (x = { b: make(), w: '' }));
+      box.append(x.b);
+    }
+    x.live = true;
+    return x;
+  }
+  function picture(s) {
+    if (!s.m) return null;
+    if (pics.has(s.m)) return pics.get(s.m);
+    pics.set(s.m, null);
+    getMedia(s.m).then((v) => {
+      if (v) pics.set(s.m, URL.createObjectURL(new Blob([v.data], { type: v.type })));
+      if (api.still()) api.redraw();
+    });
+    return null;
+  }
+  // A sticky note, text, shape or table: a real box that grows as you zoom.
+  function slab(n, lab) {
+    const s = n.s,
+      w = s.w || 120,
+      h = s.h || 80;
+    if (w * n.sc < 7 || n.x + w * n.sc < 0 || n.x - w * n.sc > W || n.y + h * n.sc < 0 || n.y - h * n.sc > H)
+      return;
+    const x = item('s' + s.id, () => {
+      const b = el('button', 'slab');
+      b.dataset.s = s.id;
+      return b;
+    });
+    const key = [s.k, s.n, s.c, s.sh, w, h, JSON.stringify(s.rows || 0)].join('|');
+    if (x.w !== key) {
+      x.w = key;
+      x.b.className = ['slab', s.k, 'c' + (s.c || 0), s.sh || ''].join(' ');
+      x.b.style.width = w + 'px';
+      x.b.style.height = h + 'px';
+      x.b.textContent = '';
+      if (s.k === 'table') {
+        const t = el('table');
+        for (const r of s.rows || []) {
+          const tr = el('tr');
+          for (const v of r) tr.append(el(r === s.rows[0] ? 'th' : 'td', '', v));
+          t.append(tr);
+        }
+        x.b.append(t);
+      } else x.b.append(el('span', '', s.n));
+      x.b.setAttribute(
+        'aria-label',
+        { note: 'Sticky note: ', text: 'Text: ', table: 'Table: ', shape: 'Shape: ' }[s.k] + (s.n || 'empty'),
+      );
+    }
+    x.b.style.opacity = lab;
+    x.b.style.zIndex = drag?.s === s.id ? 5 : 0;
+    x.b.classList.toggle('pick', sel?.s === s.id || joining === s.id);
+    x.b.style.transform = `translate(${n.x.toFixed(1)}px,${n.y.toFixed(1)}px) scale(${n.sc.toFixed(4)}) translate(-50%,-50%)`;
+  }
+  function dom(k, fade, pos) {
+    for (const x of pool.values()) x.live = false;
+    const move = (b, x, y) => (b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`);
+    if (k < 0.5) {
+      for (const g of sky().g) {
+        const r = ride.get(g.id);
+        if (!r || r.a < 0.2) continue;
+        const x = item('c' + g.id, () => {
+          const b = el('button', 'cn');
+          b.dataset.g = g.id;
+          b.append(el('span'));
+          return b;
+        });
+        const w = Math.max(44, r.size),
+          dx = drag?.ride === g.id ? drag.dx : 0,
+          dy = drag?.ride === g.id ? drag.dy : 0;
+        x.b.style.width = x.b.style.height = w + 'px';
+        move(x.b, r.x - w / 2 + dx, r.y - w / 2 + dy);
+        x.b.style.opacity = fade * (1 - k * 2);
+        x.b.firstChild.textContent = g.n;
+        x.b.classList.toggle('on', named === g.id);
+        x.b.setAttribute('aria-label', 'Constellation ' + g.n + ', ' + about(g.id));
+      }
+    } else {
+      const lab = (k - 0.5) * 2;
+      for (const n of nodes) {
+        const px = n.sc * 120;
+        if (BOARD.has(n.s.k)) {
+          slab(n, lab);
+          continue;
+        }
+        if (px < 20 || n.x < -140 || n.x > W + 140 || n.y < -120 || n.y > H + 60) continue;
+        const s = n.s,
+          x = item('s' + s.id, () => {
+            const b = el('button', 'st');
+            b.dataset.s = s.id;
+            b.append(el('img'), el('span'));
+            b.firstChild.alt = '';
+            b.firstChild.draggable = false;
+            return b;
+          }),
+          pic = picture(s),
+          big = Math.min(Math.min(W, H) * 0.8, n.sc * 92),
+          show = !!pic && big > 18,
+          [img, t] = x.b.children,
+          deep = n.sc > 2.6 && s.note;
+        img.hidden = !show;
+        if (show) {
+          if (img.src !== pic) img.src = pic;
+          img.style.width = big + 'px';
+        }
+        const key = [s.n, deep ? s.note.slice(0, 220) : '', s.k, state(s), s.u || '', kids(s.id).length].join(
+          '|',
+        );
+        if (x.w !== key) {
+          x.w = key;
+          t.textContent = s.n;
+          const bits = [
+            state(s) === 'burn' ? 'In the river' : state(s) === 'done' ? 'Done' : '',
+            s.k === 'link' && s.u ? api.host(s.u) : '',
+          ].filter(Boolean);
+          if (bits.length) t.append(el('small', state(s), bits.join(', ')));
+          if (deep) t.append(el('em', '', s.note.slice(0, 220)));
+          x.b.setAttribute(
+            'aria-label',
+            s.n +
+              (bits.length ? ', ' + bits.join(', ') : '') +
+              (kids(s.id).length ? ', ' + kids(s.id).length + ' inside' : ''),
+          );
+        }
+        t.style.opacity = lab * Math.max(0, Math.min(1, (px - 44) / 26));
+        t.style.top = (show ? big / 2 + 6 : 14) + 'px';
+        t.style.maxWidth = Math.max(84, Math.min(190, px * 0.98)) + 'px';
+        x.b.style.zIndex = drag?.s === s.id ? 5 : 1;
+        x.b.classList.toggle('pick', sel?.s === s.id);
+        x.b.classList.toggle('aim', drag?.over === s.id);
+        move(x.b, n.x, n.y);
+      }
+      for (const g of sky().g) {
+        const a = everything(g.id)
+          .map((s) => pos.get(s.id))
+          .filter(Boolean);
+        if (!a.length || a[0].sc > 2.4) continue;
+        const x = item('g' + g.id, () => {
+            const b = el('button', 'gn');
+            b.dataset.g = g.id;
+            return b;
+          }),
+          cx = (Math.min(...a.map((n) => n.x)) + Math.max(...a.map((n) => n.x))) / 2,
+          cy =
+            Math.min(...a.map((n) => n.y - (BOARD.has(n.s.k) ? (n.s.h / 2) * n.sc : n.s.m ? 50 * n.sc : 8))) -
+            26;
+        x.b.textContent = g.n;
+        x.b.style.opacity = lab;
+        x.b.classList.toggle('pick', sel?.g === g.id);
+        move(x.b, Math.max(60, Math.min(W - 60, cx)), Math.max(74, cy));
+        x.b.style.visibility = cx < -80 || cx > W + 80 || cy < -60 || cy > H ? 'hidden' : 'visible';
+      }
+    }
+    for (const [key, x] of pool)
+      if (!x.live) {
+        if (x.b.contains(document.activeElement)) $('skback').focus({ preventScroll: true });
+        x.b.remove();
+        pool.delete(key);
+      }
+  }
+
+  /* ---------- flying about ---------- */
+  function fly(t) {
+    at = t;
+    to = view(t);
+    pick(null);
+    if (t) touch(t.s ? star(t.s) : members(t.g)[0] || {});
+    ui();
+    again();
+  }
+  const again = () => api.still() && api.redraw();
+  function open(t = null) {
+    if (!on) {
+      on = true;
+      named = null;
+      Object.assign(cam, view(t));
+      to = null;
+      box.classList.add('open');
+      $('stage').classList.add('sky');
+      if (!api.still()) cam.s *= 0.9;
+      $('skback').focus({ preventScroll: true });
+    }
+    fly(t);
+    api.stash();
+  }
+  function close() {
+    if (!on) return;
+    on = false;
+    at = sel = joining = null;
+    to = null;
+    box.classList.remove('open');
+    $('stage').classList.remove('sky');
+    ui();
+    api.render();
+    again();
+  }
+  function back() {
+    if (joining) {
+      joining = null;
+      return ui();
+    }
+    if (!at) return close();
+    if (at.g) return close();
+    const s = star(at.s);
+    fly(s.p != null ? { s: s.p } : s.g != null ? { g: s.g } : null);
+  }
+  function ui() {
+    const s = at?.s && star(at.s),
+      g = at?.g && group(at.g);
+    $('skh').hidden = !on;
+    $('skn').textContent = s ? s.n : g ? g.n : 'Your sky';
+    $('sksub').textContent = joining
+      ? 'Tap the star to connect it to.'
+      : s
+        ? [
+            s.g != null ? 'In ' + group(s.g)?.n : '',
+            kids(s.id).length ? kids(s.id).length + ' inside' : 'Add the first detail',
+          ]
+            .filter(Boolean)
+            .join('. ')
+        : g
+          ? about(g.id)
+          : sky().g.length + (sky().g.length === 1 ? ' constellation' : ' constellations');
+    $('skbar').hidden = !on || !sel || !!joining;
+    $('sknav').hidden = !on || (!!sel && !joining);
+    if (sel) {
+      const t = sel.s ? star(sel.s) : group(sel.g),
+        st = sel.s ? loops.get(sel.s)?.open : gloops.get(sel.g)?.open;
+      $('sbn').textContent = t.n || 'Empty';
+      const slabby = !!sel.s && BOARD.has(t.k);
+      $('sbopen').textContent = slabby ? 'Edit' : sel.s ? 'Details' : 'Rename';
+      $('sbin').hidden = slabby;
+      $('sbnext').hidden = t.k !== 'shape' && t.k !== 'note';
+      $('sbdel').hidden = !slabby;
+      $('sbriv').hidden = t.k === 'table';
+      $('sbjoin').hidden = !sel.s;
+      $('sbin').textContent = sel.s ? 'Add inside' : 'Add here';
+      $('sbriv').textContent = st ? 'Show its loop' : 'To the river';
+    }
+  }
+  function pick(t) {
+    sel = t;
+    ui();
+  }
+
+  /* ---------- touch ---------- */
+  const pts = new Map();
+  let held = null,
+    pinch = null,
+    press = null;
+  const where = (ev) => {
+    const r = box.getBoundingClientRect();
+    return [ev.clientX - r.left, ev.clientY - r.top];
+  };
+  const thing = (ev) => {
+    const b = ev.target.closest?.('[data-s],[data-g]');
+    return b ? (b.dataset.s ? { s: +b.dataset.s } : { g: +b.dataset.g }) : null;
+  };
+  const river = (y) => (on ? y > H - 92 : y > hz + 36);
+  box.addEventListener('pointerdown', (ev) => {
+    if (ev.button) return;
+    const [x, y] = where(ev);
+    pts.set(ev.pointerId, [x, y]);
+    clearTimeout(held);
+    if (pts.size === 2 && on) {
+      const [a, b] = [...pts.values()];
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+      if (drag) drop(null);
+      press = null;
+      return;
+    }
+    press = { t: thing(ev), x, y, lx: x, ly: y, moved: false };
+    to = null;
+    if (press.t)
+      held = setTimeout(() => {
+        if (!press || press.moved) return;
+        press.done = true;
+        navigator.vibrate?.(15);
+        api.learn('sky');
+        on ? fly(press.t) : open(press.t);
+      }, 420);
+  });
+  addEventListener('pointermove', (ev) => {
+    if (!pts.has(ev.pointerId)) return;
+    const [x, y] = where(ev);
+    pts.set(ev.pointerId, [x, y]);
+    if (pinch && pts.size > 1) {
+      const [a, b] = [...pts.values()],
+        d = Math.hypot(a[0] - b[0], a[1] - b[1]),
+        mx = (a[0] + b[0]) / 2,
+        my = (a[1] + b[1]) / 2;
+      cam.x -= (mx - pinch.x) / cam.s;
+      cam.y -= (my - pinch.y) / cam.s;
+      zoom(d / pinch.d, mx, my);
+      pinch = { d, x: mx, y: my };
+      return again();
+    }
+    if (!press || press.done) return;
+    if (!press.moved && Math.hypot(x - press.x, y - press.y) < 8) return;
+    if (!press.moved) {
+      press.moved = true;
+      clearTimeout(held);
+      if (press.t && (!on || press.t.s || press.t.g)) {
+        drag = on ? { ...press.t, was: JSON.stringify(sky()) } : { ride: press.t.g, dx: 0, dy: 0 };
+        try {
+          box.setPointerCapture(ev.pointerId);
+        } catch {}
+      }
+    }
+    const dx = x - press.lx,
+      dy = y - press.ly;
+    press.lx = x;
+    press.ly = y;
+    if (drag) {
+      drag.px = x;
+      drag.py = y;
+      if (drag.ride) {
+        drag.dx += dx;
+        drag.dy += dy;
+      } else if (drag.s) {
+        const s = star(drag.s),
+          n = nodes.find((q) => q.s.id === drag.s),
+          u = s.p != null ? (n?.sc || cam.s) / 1 : cam.s;
+        drag.fx = (drag.fx ?? s.x) + dx / u;
+        drag.fy = (drag.fy ?? s.y) + dy / u;
+        [s.x, s.y] = [drag.fx, drag.fy];
+        drag.guide = null;
+        if (BOARD.has(s.k)) lineUp(s, u);
+        drag.over = null;
+        if (!river(y) && !BOARD.has(s.k))
+          for (const q of nodes)
+            if (q.s.id !== s.id && q.s.k === 'idea' && !under(q.s, s.id) && Math.hypot(q.x - x, q.y - y) < 26)
+              drag.over = q.s.id;
+      } else {
+        const g = group(drag.g);
+        g.x += dx / cam.s;
+        g.y += dy / cam.s;
+      }
+      $('drop').hidden = false;
+      $('drop').classList.toggle('hot', river(y));
+      $('drop').classList.toggle('low', !on);
+    } else if (on) {
+      cam.x -= dx / cam.s;
+      cam.y -= dy / cam.s;
+    }
+    again();
+  });
+  // Snaps to the grid when it's on, and to the middles of neighbors either way.
+  function lineUp(s, u) {
+    const near = sky().s.filter((q) => q.id !== s.id && q.p === s.p && q.g === s.g && BOARD.has(q.k)),
+      tol = 7 / u,
+      gx = near.find((q) => Math.abs(q.x - s.x) < tol),
+      gy = near.find((q) => Math.abs(q.y - s.y) < tol),
+      at2 = (o) => o && nodes.find((q) => q.s === o);
+    if (api.S().grid) [s.x, s.y] = [Math.round(s.x / 20) * 20, Math.round(s.y / 20) * 20];
+    if (gx) s.x = gx.x;
+    if (gy) s.y = gy.y;
+    if (gx || gy) drag.guide = { x: at2(gx)?.x ?? null, y: at2(gy)?.y ?? null };
+  }
+  const under = (s, id) => s.id === id || (s.p != null && under(star(s.p), id));
+  for (const n of ['pointerup', 'pointercancel'])
+    addEventListener(n, (ev) => {
+      if (!pts.delete(ev.pointerId)) return;
+      clearTimeout(held);
+      if (pinch) {
+        if (!pts.size) {
+          pinch = null;
+          settle();
+        }
+        return;
+      }
+      const p = press;
+      press = null;
+      if (!p || p.done) return;
+      const [, y] = where(ev);
+      if (drag) return drop(n === 'pointerup' ? y : null);
+      if (!p.moved && n === 'pointerup') tap(p.t);
+    });
+  // Keyboards and screen readers click without pointers.
+  box.addEventListener('click', (ev) => {
+    if (ev.detail) return;
+    const t = thing(ev);
+    if (!t) return;
+    if (!on) open(t);
+    else tap(t);
+  });
+  box.addEventListener(
+    'wheel',
+    (ev) => {
+      if (!on) return;
+      ev.preventDefault();
+      to = null;
+      const [x, y] = where(ev);
+      if (ev.ctrlKey || !ev.shiftKey) zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0022)), x, y);
+      clearTimeout(held);
+      held = setTimeout(settle, 220);
+      again();
+    },
+    { passive: false },
+  );
+  function zoom(f, x, y) {
+    const wx = (x - W / 2) / cam.s + cam.x,
+      wy = (y - midY()) / cam.s + cam.y;
+    cam.s = Math.max(view(null).s * 0.35, Math.min(4e4, cam.s * f));
+    cam.x = wx - (x - W / 2) / cam.s;
+    cam.y = wy - (y - midY()) / cam.s;
+  }
+  // After zooming by hand, work out what you're looking at now.
+  function settle() {
+    if (!on) return;
+    if (cam.s < view(null).s * 0.55) return close();
+    let best = null,
+      d = 1e9;
+    for (const n of nodes) {
+      const q = Math.hypot(n.x - W / 2, n.y - midY());
+      if (n.sc > 2.4 && q < d && q < n.sc * 40) [d, best] = [q, { s: n.s.id }];
+    }
+    if (!best)
+      for (const g of sky().g) {
+        const m = middle(g.id),
+          q = Math.hypot((g.x + m.x - cam.x) * cam.s, (g.y + m.y - cam.y) * cam.s);
+        if (m.r * cam.s > W * 0.24 && q < d && q < m.r * cam.s) [d, best] = [q, { g: g.id }];
+      }
+    at = best;
+    ui();
+    again();
+  }
+  function tap(t) {
+    if (!on) {
+      if (named === t?.g) return open(t);
+      named = t ? t.g : null;
+      clearTimeout(tap.t);
+      tap.t = setTimeout(() => {
+        named = null;
+        again();
+      }, 5000);
+      return again();
+    }
+    if (joining) {
+      const a = joining;
+      joining = null;
+      if (t?.s && t.s !== a) connect(star(a), star(t.s));
+      return ui();
+    }
+    const same = sel && t && sel.s === t.s && sel.g === t.g;
+    pick(same ? null : t);
+    again();
+  }
+  function drop(y) {
+    const g = drag;
+    drag = null;
+    $('drop').hidden = true;
+    if (g.ride) {
+      if (y != null && river(y)) toRiver({ g: g.ride }, g);
+      return again();
+    }
+    if (y == null || river(y)) {
+      api.S().sky = JSON.parse(g.was);
+      sync();
+      if (y != null) toRiver(g.s ? { s: g.s } : { g: g.g }, g);
+      return again();
+    }
+    if (g.g) {
+      api.save();
+      return;
+    }
+    const now = JSON.stringify(sky());
+    api.S().sky = JSON.parse(g.was);
+    sync();
+    const moved = JSON.parse(now).s.find((s) => s.id === g.s);
+    if (g.over) {
+      const into = star(g.over);
+      return api.change(moved.n + ' is now inside ' + into.n.toLowerCase() + '.', () =>
+        tuck(star(g.s), into),
+      );
+    }
+    const s = star(g.s);
+    s.x = Math.round(moved.x);
+    s.y = Math.round(moved.y);
+    s.fix = 1;
+    if (s.p == null && !BOARD.has(s.k)) regroup(s);
+    else api.save();
+    api.render();
+  }
+  // Dropped close to another constellation, a star joins it.
+  function regroup(s) {
+    const w = world(s),
+      near = (list) =>
+        Math.min(
+          1e9,
+          ...list.filter((q) => q.id !== s.id).map((q) => Math.hypot(world(q).x - w.x, world(q).y - w.y)),
+        );
+    const mine = s.g != null ? near(members(s.g)) : 1e9;
+    let best = null,
+      d = Math.min(mine, 200);
+    for (const g of sky().g) {
+      if (g.id === s.g) continue;
+      const q = near(members(g.id));
+      if (q < d) [d, best] = [q, g];
+    }
+    if (best) {
+      api.change('Joined ' + best.n + '.', () => {
+        s.x = Math.round(w.x - best.x);
+        s.y = Math.round(w.y - best.y);
+        const old = s.g;
+        s.g = best.id;
+        touch(s);
+        clear(old);
+      });
+    } else api.save();
+  }
+  const clear = (gid) => {
+    if (gid == null || sky().s.some((s) => s.g === gid && s.p == null)) return;
+    sky().g = sky().g.filter((g) => g.id !== gid);
+    ride.delete(gid);
+  };
+  const deepG = (s, g) => {
+    s.g = g;
+    for (const q of sky().s.filter((x) => x.p === s.id)) deepG(q, g);
+  };
+  function tuck(s, into) {
+    const old = s.g;
+    s.p = into.id;
+    [s.x, s.y] = spotFor(
+      s,
+      sky().s.filter((q) => q.p === into.id && q !== s),
+      { inside: true },
+    );
+    s.links = [];
+    for (const q of sky().s) q.links = (q.links || []).filter((l) => l !== s.id);
+    deepG(s, into.g);
+    touch(into);
+    clear(old);
+  }
+  function connect(a, b) {
+    const has = (a.links || []).includes(b.id) || (b.links || []).includes(a.id);
+    api.change(has ? 'Disconnected.' : 'Connected.', () => {
+      a.links = (a.links || []).filter((l) => l !== b.id);
+      b.links = (b.links || []).filter((l) => l !== a.id);
+      if (has) return;
+      a.links.push(b.id);
+      touch(a);
+      // Connecting a loose star brings it into the constellation.
+      if (a.p == null && b.p == null) {
+        if (a.g == null && b.g == null) start([a, b]);
+        else if (a.g == null) join(a, b.g);
+        else if (b.g == null) join(b, a.g);
+      }
+    });
+  }
+
+  /* ---------- constellations ---------- */
+  const span = (q) => (BOARD.has(q.k) ? [q.w / 2, q.h / 2, 0] : q.m ? [62, 74, 14] : [58, 52, 30]);
+  function crowds(a, b) {
+    const [aw, ah, ad] = span(a),
+      [bw, bh, bd] = span(b);
+    return Math.abs(a.x - b.x) < aw + bw + 8 && Math.abs(a.y + ad - b.y - bd) < ah + bh + 8;
+  }
+  // Near the others, but clear of anything already there.
+  function spotFor(s, mates, opt) {
+    let best = null;
+    for (let i = 0; i < 40; i++) {
+      [s.x, s.y] = spot(
+        mates.filter((q) => !BOARD.has(q.k)),
+        s.id + i * 7919,
+        opt,
+      );
+      const n = mates.filter((q) => crowds(s, q)).length;
+      if (!n) return [s.x, s.y];
+      if (!best || n < best[0]) best = [n, s.x, s.y];
+    }
+    return best.slice(1);
+  }
+  const loose = () => sky().s.filter((s) => s.p == null && s.g == null && !BOARD.has(s.k));
+  const taken = () => ({
+    g: [...sky().g, ...loose().map((s) => ({ id: 'l' + s.id, x: s.x, y: s.y }))],
+    s: sky().s,
+  });
+  function join(s, gid) {
+    const own = sky().s.filter((q) => q.g === gid && q.p == null && q !== s),
+      old = s.g;
+    [s.x, s.y] = spotFor(s, own);
+    deepG(s, gid);
+    s.p = null;
+    const g = group(gid);
+    g.seen = Date.now();
+    if (g.auto && own.length < 3) g.n = nameFor([...own, s]);
+    clear(old);
+  }
+  function start(list, name) {
+    const g = {
+      id: api.nid(),
+      n: name || nameFor(list),
+      x: list[0].x,
+      y: list[0].y,
+      at: Date.now(),
+      seen: Date.now(),
+    };
+    if (!name) g.auto = 1;
+    sky().g.push(g);
+    list.forEach((s, i) => {
+      [s.x, s.y] = i ? spot(list.slice(0, i), s.id) : [0, 0];
+      deepG(s, g.id);
+    });
+    [g.x, g.y] = patch({ g: sky().g.filter((q) => q !== g), s: sky().s }, list);
+    return g;
+  }
+  // Puts a new star where it belongs. hint: { p }, { g }, { name } or nothing for automatic.
+  function settleIn(s, hint, vec) {
+    hint ||= {};
+    if (hint.p) {
+      const p = sky().s.find((q) => q.id === hint.p);
+      return (tuck(s, p), p.n);
+    }
+    if (hint.g) return (join(s, hint.g), group(hint.g).n);
+    if (hint.name) {
+      const g = sky().g.find((q) => q.n.toLowerCase() === hint.name.toLowerCase());
+      return g ? (join(s, g.id), g.n) : start([s], hint.name).n;
+    }
+    const t = place(s, sky(), vec);
+    if (t?.g) return (join(s, t.g), group(t.g).n);
+    if (t?.with) return start([t.with, s]).n;
+    return null;
+  }
+  const fresh = (o) => {
+    const now = Date.now();
+    return {
+      id: api.nid(),
+      n: '',
+      note: '',
+      k: 'idea',
+      tags: [],
+      g: null,
+      p: null,
+      x: 0,
+      y: 0,
+      links: [],
+      at: now,
+      seen: now,
+      ...o,
+    };
+  };
+  function add(list, hint) {
+    const made = list.map((o) => fresh({ ...o, k: o.k || (o.u ? 'link' : 'idea') }));
+    let went = null;
+    const put = () => {
+      for (const s of made) {
+        sky().s.push(s);
+        went = settleIn(s, hint) || went;
+        if (s.p == null && s.g == null)
+          [s.x, s.y] = patch({ ...taken(), g: taken().g.filter((g) => g.id !== 'l' + s.id) }, [s]);
+      }
+    };
+    api.change('', put);
+    sync();
+    const many = made.length > 1 ? made.length + ' ideas are' : 'Your idea is';
+    api.toast(went ? many + ' in ' + went + '.' : many + ' in the sky.', true);
+    if (on) fly(hint?.p ? { s: hint.p } : made[0].g != null ? { g: made[0].g } : null);
+    if (!hint?.p && !hint?.g && !hint?.name) byMeaning(made.filter((s) => s.g == null));
+    return made;
+  }
+  // With the search model already on this device, loose ideas get a second look.
+  async function byMeaning(list, loud) {
+    try {
+      if (!list.length) return loud && api.toast('Every idea already has a place.');
+      if (!loud && !(await api.canEmbed())) return;
+      const roots = sky().s.filter((s) => s.p == null),
+        v = await api.embed(roots.map(api.gist), loud),
+        map = new Map(roots.map((s, i) => [s.id, v[i]])),
+        ids = list.map((s) => s.id);
+      let n = 0;
+      api.quiet(() => {
+        for (const id of ids) {
+          const s = sky().s.find((q) => q.id === id);
+          if (!s || s.g != null || s.p != null) continue;
+          if (settleIn(s, {}, (q) => map.get(q.id))) n++;
+        }
+      });
+      sync();
+      if (n || loud)
+        api.toast(
+          n
+            ? n + (n > 1 ? ' ideas' : ' idea') + ' found a constellation.'
+            : 'Nothing close enough to group yet.',
+          n > 0,
+        );
+    } catch (err) {
+      console.error(err);
+      if (loud) api.toast("Grouping couldn't load. Check your connection and try again.");
+    }
+  }
+
+  // Puts a board item in the middle of what you're looking at, or next to another.
+  function put(o, next) {
+    const s = fresh({ w: 130, h: 90, c: 0, ...o });
+    api.change('', () => {
+      const from = next && star(next);
+      if (from) {
+        s.p = from.p;
+        s.g = from.g;
+        s.x = from.x + (from.w || 120) / 2 + s.w / 2 + 60;
+        s.y = from.y;
+        // Straight on if it's clear, otherwise a little lower or higher.
+        const mates = sky().s.filter((q) => q.p === s.p && q.g === s.g);
+        for (let i = 1; i < 40 && mates.some((q) => crowds(s, q)); i++)
+          s.y = from.y + Math.ceil(i / 2) * 50 * (i % 2 ? 1 : -1);
+        from.links = [...(from.links || []), s.id];
+      } else if (at?.s) {
+        const p = star(at.s),
+          w = world(p),
+          u = w.k * INNER;
+        s.p = p.id;
+        s.g = p.g;
+        s.x = (cam.x - w.x) / u;
+        s.y = (cam.y - w.y) / u;
+      } else {
+        const g = at?.g ? group(at.g) : null;
+        s.g = g ? g.id : null;
+        s.x = cam.x - (g ? g.x : 0);
+        s.y = cam.y - (g ? g.y : 0);
+      }
+      const mates = sky().s.filter((q) => q.p === s.p && q.g === s.g),
+        // A star's words hang below it, so it takes up more room than it looks.
+        hit = (q) => crowds(s, q),
+        [ox, oy] = [s.x, s.y];
+      for (let i = 1; !from && i < 200 && (mates.some(hit) || (at?.s && Math.hypot(s.x, s.y) < 110)); i++) {
+        s.x = ox + Math.cos(i * 2.4) * Math.sqrt(i) * 34;
+        s.y = oy + Math.sin(i * 2.4) * Math.sqrt(i) * 56;
+      }
+      s.x = Math.round(s.x);
+      s.y = Math.round(s.y);
+      sky().s.push(s);
+      if (s.p != null) touch(star(s.p));
+      else if (s.g != null) group(s.g).seen = Date.now();
+    });
+    $('toast').hidden = true;
+    sync();
+    fly(at);
+    pick({ s: s.id });
+    return s;
+  }
+
+  /* ---------- down to the river ---------- */
+  function asLoop(s) {
+    const c2 = kids(s.id)
+      .filter((q) => (q.k === 'idea' || q.k === 'link') && !loops.get(q.id)?.open)
+      .map(asLoop);
+    return api.mk(
+      (s.n || 'Note').split('\n')[0],
+      { star: s.id, note: [s.note, s.u].filter(Boolean).join('\n') },
+      c2,
+    );
+  }
+  function toRiver(t, from) {
+    const has = t.s ? loops.get(t.s)?.open : gloops.get(t.g)?.open;
+    if (has) {
+      if (on) close();
+      return api.showLoop(has);
+    }
+    let l;
+    if (t.s) l = asLoop(star(t.s));
+    else {
+      const g = group(t.g),
+        a = members(t.g).filter(
+          (s) => (s.k === 'idea' || s.k === 'link') && !loops.get(s.id)?.open && state(s) !== 'done',
+        );
+      if (!a.length) return api.toast('Everything here is already in the river or done.');
+      l = a.length === 1 ? asLoop(a[0]) : api.mk(g.n, { con: g.id }, a.map(asLoop));
+    }
+    const n = t.s ? nodes.find((q) => q.s.id === t.s) : null,
+      x = from?.px ?? n?.x ?? W / 2,
+      y = from?.py ?? n?.y ?? hz * 0.5,
+      y2 = Math.min(H * 0.8, Math.max(y + 50, hz + H * 0.24));
+    if (on) close();
+    fx.fall(x, y, api.mid(y2), y2);
+    api.toRiver(l, t.s ? star(t.s).n : group(t.g).n);
+  }
+
+  /* ---------- letting go ---------- */
+  function remove(s) {
+    if (!BOARD.has(s.k)) {
+      const n = nodes.find((q) => q.s.id === s.id),
+        deep = on ? H * 0.75 : hz * 0.85;
+      fx.shoot(n ? n.x : W * (0.15 + Math.random() * 0.4), n && n.y < deep ? n.y : deep * 0.35, W, deep);
+    }
+    const ids = new Set(all([s]).map((q) => q.id)),
+      g = s.p == null ? s.g : null;
+    sky().s = sky().s.filter((q) => !ids.has(q.id));
+    for (const q of sky().s) q.links = (q.links || []).filter((l) => !ids.has(l));
+    clear(g);
+  }
+
+  return {
+    size,
+    draw,
+    sync,
+    open,
+    close,
+    back,
+    fly,
+    pick,
+    add,
+    toRiver,
+    remove,
+    connect,
+    byMeaning,
+    put,
+    again,
+    join: (s, gid) => join(s, gid),
+    start,
+    leave(s) {
+      const old = s.g;
+      s.p = null;
+      deepG(s, null);
+      [s.x, s.y] = patch({ ...taken(), g: taken().g.filter((g) => g.id !== 'l' + s.id) }, [s]);
+      clear(old);
+    },
+    touch,
+    members,
+    kids,
+    star,
+    group,
+    state,
+    about,
+    loose,
+    picture,
+    forget: (m) => pics.delete(m),
+    async keep(blob, lines2) {
+      const id = String(api.nid());
+      await putMedia(id, {
+        type: blob.type,
+        data: await blob.arrayBuffer(),
+        ...(lines2 && { lines: lines2 }),
+      });
+      return id;
+    },
+    connectFrom(id) {
+      joining = id;
+      pick(null);
+    },
+    get on() {
+      return on;
+    },
+    get full() {
+      return on && e === 1;
+    },
+    get at() {
+      return at;
+    },
+    get sel() {
+      return sel;
+    },
+  };
+}

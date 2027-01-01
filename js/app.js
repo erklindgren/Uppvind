@@ -1,7 +1,11 @@
-import { read, write } from './store.js';
+import { getMedia, putMedia, read, tidyMedia, write } from './store.js';
+import { makeSky } from './sky.js';
+import { wireIdeas } from './ideas.js';
+import { SCENES } from './scenery.js';
+import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
 import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
-import { canRecord, prepare, prepared, record, searchByMeaning } from './ai.js';
+import { canRecord, embed, prepare, prepared, record, searchByMeaning } from './ai.js';
 import { pull, river } from './energy.js';
 import { booked, hasEvents, readCalendar, unzip } from './calendar.js';
 import { backedUp, backupState, installUI, oneFile, shareFile, startOffline } from './device.js';
@@ -48,7 +52,8 @@ function pastSamples() {
   S.log.push({ d: d - 2, a: 'Work', m: 40, v: 3 }, { d: d - 4, a: 'Creative', m: 25, v: 2 });
 }
 function samples() {
-  const seenAb = S && S.about;
+  const seenAb = S && S.about,
+    seenScene = S?.scene;
   S = {
     v: 5,
     hist: {},
@@ -92,10 +97,120 @@ function samples() {
     mk('Read a few pages', { rep: ALL }),
     mk('Stretch', { rep: 'n:2' }),
     mk('Renew the passport', { s: 'parked', wake: d + 2 }),
-    mk('Host a game night', { s: 'idea' }),
   ];
   S.about = seenAb;
+  S.scene = seenScene;
+  S.sky = sampleSky();
   pastSamples();
+}
+// Three small constellations to explore, one of them already part burning.
+function sampleSky() {
+  const now = Date.now(),
+    k = { g: [], s: [] },
+    star = (n, o = {}) => ({
+      id: nid(),
+      n,
+      note: '',
+      k: 'idea',
+      tags: [],
+      g: null,
+      p: null,
+      x: 0,
+      y: 0,
+      links: [],
+      at: now,
+      seen: now,
+      ...o,
+    });
+  for (const [n, age, list] of [
+    [
+      'Someday trips',
+      0,
+      [
+        [
+          'See the northern lights',
+          'Best from a dark spot, far from town.',
+          ['Borrow a tripod', 'Learn when they show'],
+        ],
+        ['Sleep in a treehouse'],
+        ['Take a night train'],
+        ['Learn ten words everywhere we go', '', ['Hello', 'Thank you']],
+        ['Swim in three oceans'],
+      ],
+    ],
+    [
+      'Game night',
+      2,
+      [
+        ['Invite the neighbors'],
+        ['Teach everyone one new game', '', ['Bring a card game']],
+        ['Build a snack board'],
+        ['Make a silly trophy'],
+      ],
+    ],
+    [
+      'Learn by hand',
+      5,
+      [
+        ['Juggle three balls'],
+        ['Play one song on the ukulele'],
+        ['Fold a paper crane'],
+        ['Throw a clay bowl'],
+      ],
+    ],
+  ]) {
+    const g = { id: nid(), n, x: 0, y: 0, at: now, seen: now - age * 864e5 },
+      own = [];
+    for (const [t, note = '', inside = []] of list) {
+      const o = star(t, { g: g.id, note, seen: g.seen });
+      [o.x, o.y] = spot(own, own.length * 977 + n.length * 31);
+      own.push(o);
+      const kids = [];
+      for (const c of inside) {
+        const c1 = star(c, { g: g.id, p: o.id, seen: g.seen });
+        [c1.x, c1.y] = spot(kids, kids.length * 613 + 7, { inside: true });
+        kids.push(c1);
+      }
+      k.s.push(...kids);
+    }
+    [g.x, g.y] = patch(k, own);
+    k.g.push(g);
+    k.s.push(...own);
+  }
+  return k;
+}
+// Ideas used to be kept with the loops. They live in the sky now.
+function adopt() {
+  const old = S.t.filter((o) => o.s === 'idea');
+  if (!old.length) return;
+  S.t = S.t.filter((o) => o.s !== 'idea');
+  const g = { id: nid(), n: 'Ideas', x: 0, y: 0, at: Date.now(), seen: Date.now() },
+    own = [];
+  const go = (o, p) => {
+    const s = {
+      id: nid(),
+      n: o.n,
+      note: o.note || '',
+      k: 'idea',
+      tags: [],
+      g: g.id,
+      p,
+      x: 0,
+      y: 0,
+      links: [],
+      at: Date.now(),
+      seen: Date.now(),
+    };
+    const near = p == null ? own : S.sky.s.filter((x) => x.p === p);
+    [s.x, s.y] = spot(near, s.id, { inside: p != null });
+    if (p == null) own.push(s);
+    S.sky.s.push(s);
+    for (const c of o.c || []) go(c, s.id);
+  };
+  for (const o of old) go(o, null);
+  if (own.length > 1) g.n = nameFor(own);
+  [g.x, g.y] = patch(S.sky, own);
+  S.sky.g.push(g);
 }
 const AREAS = ['Work', 'Home', 'Health', 'People', 'Creative', 'Money'];
 function save(mine = true) {
@@ -111,6 +226,8 @@ function fill() {
   S.log ??= [];
   S.hist ??= {};
   if (S.smp && (S.v | 0) < 5 && !S.t.some((o) => o.s === 'done')) pastSamples();
+  if (!S.sky) S.sky = S.smp ? sampleSky() : { g: [], s: [] };
+  adopt();
   S.v = 5;
 }
 function load(v) {
@@ -476,10 +593,10 @@ const bez = (a, b, c, d, t) => {
   const m = 1 - t;
   return [0, 1].map((i) => m * m * m * a[i] + 3 * m * m * t * b[i] + 3 * m * t * t * c[i] + t * t * t * d[i]);
 };
-const SL = [0.69, 0.5, 0.365, 0.272, 0.212],
+const SL = [0.715, 0.56, 0.455, 0.387, 0.342],
   GAP = () => Math.max(84, U * 0.235);
 const ss = () => vw * vw * (3 - 2 * vw),
-  hz0 = () => H * 0.16;
+  hz0 = () => H * 0.285;
 const rideAt = (i) => {
     if (i < 0) return (SL[0] - i * 0.42) * H;
     if (i >= 4) return hz0() + (SL[4] * H - hz0()) * Math.pow(0.55, i - 4);
@@ -848,7 +965,13 @@ function travel(d) {
     else render();
   }
 }
+// How much of the sky shows: none from above, or while you're inside a loop.
+const skyAlpha = () => (1 - ss()) * Math.max(0, Math.min(1, 1 - (cam.s - 1) * 1.6)) * (S.ses ? 0.4 : 1);
 function frame(d) {
+  burnFrame(d);
+  sky.draw(d, skyAlpha());
+}
+function burnFrame(d) {
   travel(d);
   const tv = up ? 1 : 0;
   vw = still ? tv : Math.abs(tv - vw) < 0.004 ? tv : vw + (tv - vw) * Math.min(1, d * 3.4);
@@ -1004,19 +1127,6 @@ function frame(d) {
     p.y += p.vy * d;
     dot(p.x, p.y, p.r * 2, p.o, p.l);
   }
-  if (!focus && vw < 0.3)
-    S.t
-      .filter((o) => o.s === 'idea')
-      .slice(0, 9)
-      .forEach((o, i) =>
-        dot(
-          W * (0.58 + 0.37 * ((o.id * 0.618) % 1)),
-          hz * (0.62 + 0.28 * ((o.id * 0.37) % 1)),
-          5 + Math.sin(T + i),
-          0,
-          0.95,
-        ),
-      );
   gl.disable(gl.BLEND);
   const u = (p, n) => ((p.u ??= {})[n] ??= gl.getUniformLocation(p, n)),
     R = cv.width / W;
@@ -1165,6 +1275,7 @@ function daily(o) {
 }
 function render() {
   strip();
+  sky.sync();
   const f = focus && find(focus);
   if (focus && !f) focus = null;
   const now = document.activeElement?.dataset?.id;
@@ -1309,7 +1420,9 @@ function close(o) {
   burst(o, w);
   surge = Math.min(0.7, surge + 0.14 + 0.09 * w);
   if (!still) wave = 3.2;
-  let m = 'Closed. That flame is back in your current.';
+  const lit =
+    (o.star && S.sky.s.some((x) => x.id === o.star)) || (o.con && S.sky.g.some((x) => x.id === o.con));
+  const m = lit ? 'Closed. Its star is lit.' : 'Closed. That flame is back in your current.';
   change(m, () => {
     o.s = 'done';
     o.done = day();
@@ -1705,10 +1818,28 @@ function sortUI() {
     }
     box.append(sec);
   }
-  if (!box.querySelector('section')) {
+  const sk = document.createElement('section'),
+    sh = document.createElement('h2'),
+    sp = document.createElement('p'),
+    sb = document.createElement('div');
+  sh.textContent = 'Ideas, ' + S.sky.s.filter((x) => x.k === 'idea').length;
+  sp.textContent = S.sky.g.map((x) => x.n).join(', ');
+  sb.className = 'row';
+  for (const [t, f] of [
+    ['Open the sky', () => openSky()],
+    ['Add an idea', () => ideas.capture()],
+  ]) {
+    const x = document.createElement('button');
+    x.textContent = t;
+    x.onclick = f;
+    sb.append(x);
+  }
+  sk.append(sh, sp, sb);
+  box.append(sk);
+  if (box.querySelectorAll('section').length === 1) {
     const p = document.createElement('p');
     p.textContent = 'Nothing needs anything from you.';
-    box.append(p);
+    sk.before(p);
   }
   box.scrollTop = top;
 }
@@ -1737,16 +1868,19 @@ function tip() {
         ? 'key'
         : !S.tips.hold && top5().some((o) => !kids(o).length)
           ? 'hold'
-          : !S.tips.drag && (r.length > limit() || PB < 0)
-            ? 'drag'
-            : !S.tips.rise && r.length >= 8
-              ? 'rise'
-              : null;
+          : !S.tips.sky && S.sky.g.length
+            ? 'sky'
+            : !S.tips.drag && (r.length > limit() || PB < 0)
+              ? 'drag'
+              : !S.tips.rise && r.length >= 8
+                ? 'rise'
+                : null;
   $('hint').hidden = !tipNow;
   if (tipNow)
     $('htxt').textContent = {
       hold: 'Press and hold a single flame to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
+      sky: 'Those are your ideas. Tap a constellation for its name, or hold it to fly in.',
       rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
     }[tipNow];
@@ -1795,7 +1929,8 @@ stg.addEventListener(
   'pointerdown',
   (e) => {
     moved = false;
-    if (e.target.closest('header,nav,#sbar,#toast,#hint,#sort,#lens')) return;
+    if (e.target.closest('header,nav,#sbar,#toast,#hint,#sort,#lens,#skyb .cn,#skh,#skbar,#sknav') || sky.on)
+      return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     vel = 0;
     glide = false;
@@ -1875,7 +2010,7 @@ stg.addEventListener(
 stg.addEventListener(
   'wheel',
   (e) => {
-    if (focus || S.ses || (up && lens)) return;
+    if (focus || S.ses || sky.on || (up && lens)) return;
     if (!up) {
       toNow = false;
       av = 0;
@@ -1890,7 +2025,14 @@ stg.addEventListener(
   { passive: true },
 );
 addEventListener('keydown', (e) => {
-  if (focus || up || S.ses || document.querySelector('dialog[open]') || !/^Arrow(Up|Down)$/.test(e.key))
+  if (
+    focus ||
+    up ||
+    sky.on ||
+    S.ses ||
+    document.querySelector('dialog[open]') ||
+    !/^Arrow(Up|Down)$/.test(e.key)
+  )
     return;
   e.preventDefault();
   toNow = false;
@@ -1908,10 +2050,19 @@ addEventListener('keydown', (e) => {
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || S.ses || document.querySelector('dialog[open]')) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (sky.on) {
+    if (e.key === 'Escape') sky.back();
+    else if (e.key.toLowerCase() === 'i') $('ide').onclick();
+    else return;
+    e.preventDefault();
+    return;
+  }
   const id = +(document.activeElement?.dataset?.id || 0),
     o = id && find(id)?.o,
     f = {
       n: () => $('add').onclick(),
+      i: () => $('ide').onclick(),
+      s: () => openSky(),
       m: () => calSheet(day()),
       '/': () => $('blist').onclick(),
       l: () => {
@@ -2277,6 +2428,19 @@ function sheet() {
     (dueText(o) ? 'Due ' + (late(o) ? fmt(o.due) + ', ' + dueText(o) : dueText(o)) + '. ' : '') +
     (late(o) ? 'A new date calms it right away. ' : '') +
     (n ? n + ' still open inside. Close those first.' : '');
+  const from = o.star
+    ? S.sky.s.find((x) => x.id === o.star)
+    : o.con
+      ? S.sky.g.find((x) => x.id === o.con)
+      : null;
+  $('ofs').hidden = !from;
+  if (from) {
+    $('ofs').textContent = 'From your sky: ' + from.n;
+    $('ofs').onclick = () => {
+      dl.close();
+      openSky(o.star ? { s: o.star } : { g: o.con });
+    };
+  }
   $('brep').hidden = !!f.p || o.c.length > 0;
   $('bclose').hidden = n > 0;
   $('dt').value = o.due == null ? '' : new Date(o.due * DAY).toISOString().slice(0, 10);
@@ -2742,7 +2906,7 @@ $('txt').oninput = () => {
   draft = null;
   preview();
 };
-function commit(s) {
+function commit() {
   const a = drafted();
   if (!a.length) {
     $('txt').focus();
@@ -2750,16 +2914,13 @@ function commit(s) {
   }
   $('dAdd').close();
   change(
-    s === 'idea'
-      ? 'Saved as a star overhead.'
-      : a.every((o) => o.rep)
-        ? 'Added. It comes back fresh each time.'
-        : a.length > 1
-          ? a.length + ' loops added.'
-          : 'Added. It forks off your current until you close it.',
+    a.every((o) => o.rep)
+      ? 'Added. It comes back fresh each time.'
+      : a.length > 1
+        ? a.length + ' loops added.'
+        : 'Added. It forks off your current until you close it.',
     () => {
       const f = addTo && find(addTo);
-      if (s) a.forEach((o) => (o.s = s));
       if (addTo) a.forEach((o) => delete o.rep);
       (f ? f.o.c : S.t).push(...a);
       if (f) focus = f.o.id;
@@ -2770,7 +2931,12 @@ $('fAdd').onsubmit = (e) => {
   e.preventDefault();
   commit();
 };
-$('idea').onclick = () => commit('idea');
+$('idea').onclick = () => {
+  const t = $('txt').value;
+  $('dAdd').close();
+  ideas.capture();
+  $('itx').value = t;
+};
 $('add').onclick = () => openAdd(focus);
 $('back').onclick = () => {
   const f = find(focus);
@@ -2781,6 +2947,27 @@ $('ttl').parentNode.onclick = () => {
   const f = focus && find(focus);
   if (f) open(f.o);
 };
+function ideaRow(x) {
+  const li = document.createElement('li'),
+    b = document.createElement('button'),
+    m = document.createElement('small'),
+    g = S.sky.g.find((y) => y.id === x.g);
+  li.className = 'it';
+  b.className = 'nm';
+  b.textContent = x.n || 'Empty';
+  m.textContent = [g ? 'in ' + g.n : '', { burn: 'in the river', done: 'done' }[sky.state(x)], x.note]
+    .filter(Boolean)
+    .join('. ');
+  if (m.textContent) b.append(m);
+  b.onclick = () => {
+    $('dList').close();
+    if (['note', 'text', 'table', 'shape'].includes(x.k))
+      openSky(x.p != null ? { s: x.p } : x.g != null ? { g: x.g } : null);
+    else ideas.details(x.id);
+  };
+  li.append(b);
+  return li;
+}
 function list() {
   const q = $('q').value.trim().toLowerCase(),
     box = $('res');
@@ -2789,7 +2976,6 @@ function list() {
     ['open', 'Open'],
     ['rep', 'Repeating'],
     ['parked', 'Parked'],
-    ['idea', 'Ideas'],
     ['done', 'Closed'],
   ]) {
     const ul = document.createElement('ul');
@@ -2838,7 +3024,7 @@ function list() {
       li.append(b);
       if (s !== 'open' && s !== 'rep') {
         const w = document.createElement('button');
-        w.textContent = s === 'idea' ? 'Pull down' : s === 'parked' ? 'Wake' : 'Reopen';
+        w.textContent = s === 'parked' ? 'Wake' : 'Reopen';
         w.onclick = () => {
           o.s = 'open';
           o.when = null;
@@ -2860,6 +3046,16 @@ function list() {
       t.textContent = h;
       box.append(t, ul);
     }
+  }
+  const found = S.sky.s.filter(
+    (x) => !q || (x.n + ' ' + x.note + ' ' + x.tags.join(' ')).toLowerCase().includes(q),
+  );
+  if (found.length) {
+    const t = document.createElement('h3'),
+      ul = document.createElement('ul');
+    t.textContent = 'Ideas';
+    for (const x of found) ul.append(ideaRow(x));
+    box.append(t, ul);
   }
   if (!box.children.length) {
     const p = document.createElement('p');
@@ -2902,6 +3098,7 @@ function empty() {
   S.log = [];
   S.hist = {};
   S.mood = S.flow = null;
+  S.sky = { g: [], s: [] };
 }
 $('smp').onclick = () => {
   ds.close();
@@ -3166,6 +3363,22 @@ $('abfresh').onclick = () => {
   $('toast').hidden = true;
   ab.close();
 };
+function sceneUI() {
+  $('scn').replaceChildren(
+    ...SCENES.map((n) => {
+      const b = document.createElement('button');
+      b.textContent = n;
+      b.setAttribute('aria-pressed', (S.scene || 'Mountains') === n);
+      b.onclick = () => {
+        S.scene = n;
+        save(false);
+        sceneUI();
+        if (still && gl) frame(0.016);
+      };
+      return b;
+    }),
+  );
+}
 const startUI = () => $('slist').setAttribute('aria-pressed', !!S.list);
 $('slist').onclick = () => {
   S.list = !S.list;
@@ -3243,14 +3456,10 @@ $('spause').onclick = () => {
 };
 $('fpop').onsubmit = (e) => {
   e.preventDefault();
-  const o = one($('pop').value);
+  const o = readIdea($('pop').value);
   if (!o) return;
-  delete o.rep;
-  o.s = 'idea';
-  S.t.push(o);
+  sky.add([o]);
   $('pop').value = '';
-  save();
-  render();
   toast("Caught it. It's a star now, so you can let it go.");
 };
 let lostV = 0;
@@ -3318,6 +3527,7 @@ async function extras() {
         b.textContent = name + ' is ready';
         b.disabled = true;
         $(first).hidden = true;
+        if (type === 'transcribe') $('fmic2').hidden = true;
       };
     b.onclick = async () => {
       b.disabled = true;
@@ -3333,6 +3543,7 @@ async function extras() {
       }
     };
     $(first).hidden = type === 'transcribe' && !canRecord();
+    if (type === 'transcribe') $('fmic2').hidden = !canRecord();
     if (await prepared(type)) done();
   }
   $('extras').hidden = false;
@@ -3374,14 +3585,19 @@ function localBits() {
             .join('. '),
         });
     });
+    for (const x of S.sky.s) items.push({ idea: x, text: gist(x) });
     try {
       const hits = await searchByMeaning(q, items, (t) => (ans.textContent = t));
       ans.hidden = hits.length > 0;
       if (!hits.length) ans.textContent = 'Nothing close to that.';
       const ul = document.createElement('ul');
       for (const {
-        item: { o, p },
+        item: { o, p, idea },
       } of hits) {
+        if (idea) {
+          ul.append(ideaRow(idea));
+          continue;
+        }
         const li = document.createElement('li'),
           b = document.createElement('button'),
           m = document.createElement('small');
@@ -3423,43 +3639,46 @@ function localBits() {
     }
     go.disabled = false;
   };
-  if (canRecord()) {
-    mic.hidden = false;
-    let rec = null;
-    mic.onclick = async () => {
-      const t = $('txt');
-      if (rec) {
-        const r = rec;
-        rec = null;
-        mic.disabled = true;
-        mic.textContent = 'Writing it down...';
-        try {
-          const x = await r.stop((m) => (mic.textContent = m));
-          if (x) {
-            t.value = (t.value + ' ' + x).trim();
-            t.oninput();
-          } else toast("I didn't hear any words.");
-        } catch (e) {
-          console.error(e);
-          toast("Voice couldn't load. Your keyboard's microphone still works.");
-        }
-        mic.disabled = false;
-        mic.textContent = 'Speak';
-        return;
-      }
-      try {
-        rec = await record();
-        mic.textContent = 'Stop and write it down';
-      } catch {
-        toast('The microphone is off for this page.');
-      }
-    };
-    $('dAdd').addEventListener('close', () => {
-      rec?.cancel();
+  wireMic(mic, $('txt'), $('dAdd'));
+  wireMic($('imic'), $('itx'), $('dIdea'));
+}
+// A Speak button that writes into a text box.
+function wireMic(mic, t, sheet) {
+  if (!canRecord()) return;
+  mic.hidden = false;
+  let rec = null;
+  mic.onclick = async () => {
+    if (rec) {
+      const r = rec;
       rec = null;
-      mic.textContent = 'Speak';
-    });
-  }
+      mic.disabled = true;
+      mic.textContent = 'Writing it down...';
+      try {
+        const x = await r.stop((m) => (mic.textContent = m));
+        if (x) {
+          t.value = (t.value + ' ' + x).trim();
+          t.oninput?.();
+          mic.textContent = 'Speak';
+        } else mic.textContent = "Didn't catch that. Speak again";
+      } catch (e) {
+        console.error(e);
+        mic.textContent = "Voice couldn't load. Try again";
+      }
+      mic.disabled = false;
+      return;
+    }
+    try {
+      rec = await record();
+      mic.textContent = 'Stop and write it down';
+    } catch {
+      mic.textContent = 'The microphone is off for this page';
+    }
+  };
+  sheet.addEventListener('close', () => {
+    rec?.cancel();
+    rec = null;
+    mic.textContent = 'Speak';
+  });
 }
 /* ---------- settings: colors, import, export ---------- */
 const ds = $('dSet');
@@ -3512,6 +3731,7 @@ $('set').onclick = () => {
   $('impr').replaceChildren();
   $('xmsg').textContent = '';
   startUI();
+  sceneUI();
   calList();
   ds.showModal();
   ds.firstElementChild.scrollTop = 0;
@@ -3531,6 +3751,7 @@ function found(text, name) {
   }
   const a = v.backup ? v.backup.t : v.loops,
     n = tally(a),
+    ni = v.backup?.sky?.s?.length || 0,
     box = $('impr'),
     ul = document.createElement('ul'),
     row = document.createElement('div');
@@ -3538,6 +3759,7 @@ function found(text, name) {
     'Found ' +
       n +
       (n === 1 ? ' loop' : ' loops') +
+      (ni ? ' and ' + ni + (ni === 1 ? ' idea' : ' ideas') : '') +
       (name ? ' in ' + name : '') +
       (v.backup ? '. This is a full backup.' : '.'),
   );
@@ -3572,6 +3794,7 @@ function found(text, name) {
         o.c.map(conv),
       ),
     done = (m) => {
+      if (v.backup) bringMedia(v.backup.media).then(render);
       ds.close();
       $('impt').value = '';
       focus = null;
@@ -3582,7 +3805,9 @@ function found(text, name) {
     go(S.smp ? 'Use these, clear the samples' : 'Add to mine', () => {
       change('', () => {
         if (S.smp) empty();
-        S.t.push(...(v.backup ? a.map(fresh) : a.map(conv)));
+        const got = v.backup ? a.map(fresh) : a.map(conv);
+        if (v.backup) mergeSky(v.backup.sky, got);
+        S.t.push(...got);
       });
       done(n + ' added.');
     });
@@ -3590,7 +3815,8 @@ function found(text, name) {
     go(S.smp ? 'Move in, clear the samples' : 'Replace mine', () => {
       change('', () => {
         const keepAb = S.about;
-        S = { ...v.backup, ses: null, touched: true };
+        const { media, ...rest } = v.backup;
+        S = { ...rest, ses: null, touched: true };
         busyKey = null;
         fill();
         S.about = keepAb;
@@ -3615,6 +3841,65 @@ $('impt').oninput = () => {
   else if (hasEvents(t)) foundCal([{ name: '', text: t }], $('impr'));
   else found(t, '');
 };
+// Ideas as plain nested items, for a spreadsheet or checklist.
+const ideaLoops = () => {
+  const go = (x) => ({
+    n: x.n,
+    note: [x.note, x.u].filter(Boolean).join('\n'),
+    due: null,
+    s: 'idea',
+    c: sky.kids(x.id).map(go),
+  });
+  return [
+    ...S.sky.g.map((g) => ({ n: g.n, note: '', due: null, s: 'idea', c: sky.members(g.id).map(go) })),
+    ...sky.loose().map(go),
+  ];
+};
+/* Photos and sketches travel inside a full backup as text. */
+async function withMedia() {
+  const media = {};
+  for (const x of S.sky.s) {
+    const v = x.m && (await getMedia(x.m));
+    if (!v) continue;
+    const b = new Uint8Array(v.data);
+    let t = '';
+    for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768));
+    media[x.m] = { type: v.type, b64: btoa(t), ...(v.lines && { lines: v.lines }) };
+  }
+  return { ...S, media };
+}
+async function bringMedia(media) {
+  for (const [id, v] of Object.entries(media || {})) {
+    if (!/^image\/(png|jpeg|webp)$/.test(v?.type) || typeof v.b64 !== 'string') continue;
+    const data = Uint8Array.from(atob(v.b64), (c) => c.charCodeAt(0)).buffer;
+    await putMedia(id, { type: v.type, data, ...(Array.isArray(v.lines) && { lines: v.lines }) });
+  }
+}
+// Adds another sky beside this one, with new ids so nothing collides.
+function mergeSky(k, loopsIn) {
+  if (!k?.s?.length) return;
+  const m = new Map(),
+    id = (x) => (x == null ? null : (m.get(x) ?? (m.set(x, nid()), m.get(x))));
+  for (const g of k.g || []) {
+    const own = k.s.filter((x) => x.g === g.id && x.p == null),
+      [x, y] = patch(S.sky, own);
+    S.sky.g.push({ ...g, id: id(g.id), x, y });
+    S.sky.s.push(
+      ...k.s
+        .filter((x1) => x1.g === g.id)
+        .map((x1) => ({ ...x1, id: id(x1.id), g: id(x1.g), p: id(x1.p), links: (x1.links || []).map(id) })),
+    );
+  }
+  S.sky.s.push(
+    ...k.s
+      .filter((x) => x.g == null)
+      .map((x) => ({ ...x, id: id(x.id), p: id(x.p), links: (x.links || []).map(id) })),
+  );
+  walk(loopsIn, (o) => {
+    if (o.star) o.star = id(o.star);
+    if (o.con) o.con = id(o.con);
+  });
+}
 const saver = async (name, text, type) => {
   if (await shareFile(name, text, type)) return;
   const a = document.createElement('a');
@@ -3634,14 +3919,15 @@ async function out(name, text, type) {
   return true;
 }
 $('xj').onclick = async () => {
-  if (!(await out('uppvind-backup.json', JSON.stringify(S, null, 1), 'application/json'))) return;
+  if (!(await out('uppvind-backup.json', JSON.stringify(await withMedia()), 'application/json'))) return;
   await backedUp();
   say(await backupState());
   S.unsaved = 0;
   stash();
 };
-$('xc').onclick = () => out('uppvind-loops.csv', '\ufeff' + toCsv(S.t, repText), 'text/csv');
-$('xm').onclick = () => out('uppvind-loops.md', toMarkdown(S.t), 'text/markdown');
+$('xc').onclick = () =>
+  out('uppvind-loops.csv', '\ufeff' + toCsv([...S.t, ...ideaLoops()], repText), 'text/csv');
+$('xm').onclick = () => out('uppvind-loops.md', toMarkdown([...S.t, ...ideaLoops()]), 'text/markdown');
 $('xi').onclick = () => out('uppvind-due-dates.ics', toIcs(S.t), 'text/calendar');
 /* ---------- run ---------- */
 function size() {
@@ -3649,6 +3935,7 @@ function size() {
   H = $('stage').clientHeight || 700;
   U = Math.min(W, H * 0.72);
   hz = hz0();
+  sky.size(W, H, hz0());
   if (S) past();
   const r = Math.min(1.75, devicePixelRatio || 1);
   cv.width = W * r;
@@ -3658,6 +3945,72 @@ function size() {
     targets();
   }
   if (still && gl && P) frame(0.016);
+}
+const api = {
+  S: () => S,
+  TH: () => TH,
+  still: () => still,
+  mk,
+  nid,
+  walk,
+  change,
+  save,
+  stash,
+  render,
+  toast,
+  learn,
+  host,
+  gist,
+  embed,
+  canEmbed: () => prepared('embed'),
+  mid,
+  impact() {
+    surge = Math.min(0.8, surge + 0.35);
+    if (!still) wave = 3.2;
+    navigator.vibrate?.(24);
+  },
+  redraw: () => (gl ? (sky.full ? sky.draw(0.016, 0) : frame(0.016)) : sky.draw(0.016, 0)),
+  // Changes that can be undone, without a message of their own.
+  quiet(f) {
+    undoS = JSON.stringify(S);
+    f();
+    save();
+    render();
+  },
+  showLoop(o) {
+    const f = find(o.id);
+    if (!f) return;
+    up = false;
+    focus = kids(o).length ? o.id : f.p ? f.p.id : null;
+    render();
+    open(o);
+  },
+  toRiver(l, n) {
+    change(n + ' is in the river. Its star is burning.', () => S.t.push(l));
+  },
+};
+const sky = makeSky(api),
+  ideas = wireIdeas(api, sky);
+// Without 3D graphics there's no river to keep time, so the sky runs its own clock.
+function openSky(t = null) {
+  up = false;
+  focus = null;
+  render();
+  sky.open(t);
+  if (gl || still) return;
+  let p = performance.now();
+  const go2 = (n) => {
+    sky.draw(Math.min(0.05, (n - p) / 1000), 0);
+    p = n;
+    if (sky.on) requestAnimationFrame(go2);
+    else {
+      sky.draw(5, 0);
+      rise(true);
+      lens = true;
+      render();
+    }
+  };
+  requestAnimationFrame(go2);
 }
 let prev = 0,
   run = false;
@@ -3676,7 +4029,8 @@ function tick(n) {
   prev = n;
   T += d * (0.75 + fl * 0.95 + surge * 1.8);
   if (Math.random() < 0.002 && dawn()) render();
-  frame(d);
+  if (sky.full) sky.draw(d, 0);
+  else frame(d);
   requestAnimationFrame(tick);
 }
 load(await read(KEY));
@@ -3701,6 +4055,8 @@ if (gl) {
     size();
   });
 } else {
+  size();
+  ro.observe($('stage'));
   render();
   $('loops').hidden = true;
   $('lens').style.display = $('up').style.display = 'none';
@@ -3711,5 +4067,6 @@ if (S.list || !gl) {
   render();
 }
 localBits();
+tidyMedia(new Set(S.sky.s.flatMap((x) => [x.m, x.v]).filter(Boolean)));
 if (!S.about) about();
 else if (!S.ses && !mood()) checkIn(true);

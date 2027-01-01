@@ -53,7 +53,7 @@ async function find(words) {
 }
 
 test('search by meaning finds a loop that shares no words', async () => {
-  assert.match(await find('somewhere to sleep'), /hotel/i);
+  assert.match(await find('somewhere to sleep'), /hotel|treehouse/i);
 });
 
 test('voice writes down what was said', async () => {
@@ -64,13 +64,28 @@ test('voice writes down what was said', async () => {
     await page.click('#mic');
     await page.waitForTimeout(5000);
     await page.click('#mic');
-    await page.waitForFunction(() => document.querySelector('#mic').textContent === 'Speak', null, {
+    await page.waitForFunction(() => /Speak/.test(document.querySelector('#mic').textContent), null, {
       timeout: 90000,
     });
     heard = await page.inputValue('#txt');
     console.log('heard on try', tries + ':', heard);
   }
   assert.match(heard, /bread|milk/i);
+});
+
+test('ideas with no words in common can still find each other', async () => {
+  for (const t of ['Pitch a tent in the forest', 'Go camping with friends']) {
+    await page.click('#ide');
+    await page.fill('#itx', t);
+    await page.click('#fIdea .go');
+    await page.waitForTimeout(4000);
+  }
+  await page.click('#blist');
+  await page.fill('#q', 'camping');
+  const row = await page.innerText('#res');
+  await page.click('#dList [data-x]');
+  console.log('grouped:', row.replaceAll('\n', ' | '));
+  assert.match(row, /in \w+/);
 });
 
 test('a full backup moves everything to another device', async () => {

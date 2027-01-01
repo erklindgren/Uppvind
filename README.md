@@ -6,6 +6,8 @@ Every unfinished task is a loop of fire that forks off the river and feeds on it
 
 **[Try the live demo](https://erklindgren.github.io/Uppvind/)**. It opens with sample loops to play with. Choose **Start fresh** when you want it for real.
 
+Above the river is a sky for ideas you haven't committed to. Related ones gather into constellations by tag, shared words or meaning. Hold one to fly in, and keep zooming: each star can hold more stars, photos, scans, sketches, videos, links, sticky notes, tables and flowcharts. Drag a star, or a whole constellation, down to the river to make it a loop. It burns while the loop is open and turns gold when you close it.
+
 ## Get it on your device
 
 There is no account and no server. Pick whichever suits you:
@@ -24,6 +26,7 @@ They stay in the browser, at the address, where you made them. That means:
 
 - **Nobody can recover them for you.** Use **Settings > Full backup** now and then. The app offers one after your first 10 closed loops, and before you import over your own.
 - **Each copy is separate.** The website, a Home Screen app, the one-file version and another computer don't share loops. Save a backup in one and import it in the other.
+- **Photos, scans and sketches are in backups. Videos aren't,** because they'd make the file too big.
 - **Clearing the browser's site data deletes them.** Browsers can also clear sites you haven't opened for a while. Installing makes that less likely.
 
 ### What keeps it private
@@ -61,19 +64,22 @@ You can save a full backup, a spreadsheet, a checklist or a calendar of due date
 
 ## What's in here
 
-| File                          | What it does                                     |
-| ----------------------------- | ------------------------------------------------ |
-| `js/app.js`                   | The river, the loops and every screen            |
-| `js/energy.js`                | How loops and check-ins set the river's strength |
-| `js/theme.js`                 | Turns three colors into a full, readable theme   |
-| `js/formats.js`               | Import and export                                |
-| `js/calendar.js`              | Reads calendar files, repeating events and zips  |
-| `js/store.js`                 | The private database                             |
-| `js/ai.js`, `js/ai-worker.js` | Voice and search by meaning                      |
-| `js/device.js`                | Installing, and backups                          |
-| `sw.js`                       | Lets the app open offline                        |
-| `serve.mjs`                   | Runs it on your own computer                     |
-| `scripts/build.mjs`           | Builds the site and the downloads                |
+| File                                        | What it does                                     |
+| ------------------------------------------- | ------------------------------------------------ |
+| `js/app.js`                                 | The river, the loops and every screen            |
+| `js/energy.js`                              | How loops and check-ins set the river's strength |
+| `js/theme.js`                               | Turns three colors into a full, readable theme   |
+| `js/formats.js`                             | Import and export                                |
+| `js/calendar.js`                            | Reads calendar files, repeating events and zips  |
+| `js/stars.js`                               | Groups, names, places and connects ideas         |
+| `js/sky.js`, `js/skyfx.js`, `js/scenery.js` | The idea board, its effects and the horizon      |
+| `js/ideas.js`                               | Catching ideas, the sketch pad and board tools   |
+| `js/store.js`                               | The private database                             |
+| `js/ai.js`, `js/ai-worker.js`               | Voice and search by meaning                      |
+| `js/device.js`                              | Installing, and backups                          |
+| `sw.js`                                     | Lets the app open offline                        |
+| `serve.mjs`                                 | Runs it on your own computer                     |
+| `scripts/build.mjs`                         | Builds the site and the downloads                |
 
 The app is plain HTML, CSS and JavaScript. To work on it, run `npm start` in this folder and open <http://localhost:4747>. Voice and search by meaning need the models, so for those run `npm run build` and then `node _site/serve.mjs`.
 

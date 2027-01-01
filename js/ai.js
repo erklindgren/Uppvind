@@ -90,6 +90,16 @@ async function toMono16k(blob) {
 /* ---------- search by meaning ---------- */
 const vectors = new Map();
 
+// One vector for each text, in order.
+export async function embed(texts, onStatus) {
+  const missing = [...new Set(texts)].filter((t) => !vectors.has(t));
+  if (missing.length) {
+    const rows = await call('embed', { texts: missing }, onStatus);
+    missing.forEach((t, i) => vectors.set(t, rows[i]));
+  }
+  return texts.map((t) => vectors.get(t));
+}
+
 // Returns the person's own loops, best match first. It never writes an answer.
 export async function searchByMeaning(question, items, onStatus, { top = 5, floor = 0.25 } = {}) {
   const missing = [...new Set([question, ...items.map((i) => i.text)])].filter((t) => !vectors.has(t));

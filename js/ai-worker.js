@@ -37,12 +37,35 @@ function load(type, say) {
 
 const CHUNK = 16000 * 25;
 
+// A little quiet on each side helps the small model when a recording starts or
+// stops mid-word. If it still hears nothing, start a moment later and try again.
+async function hear(model, part) {
+  let top = 0;
+  for (const v of part) top = Math.max(top, Math.abs(v));
+  if (top < 0.004) return '';
+  const gain = Math.min(8, 0.7 / top);
+  for (const [skip, quiet] of [
+    [0, 0.35],
+    [0.45, 0.5],
+    [0.9, 0.2],
+  ]) {
+    const from = Math.round(skip * 16000),
+      pad = Math.round(quiet * 16000);
+    if (part.length - from < 4000) break;
+    const a = new Float32Array(part.length - from + pad * 2);
+    for (let i = from; i < part.length; i++) a[i - from + pad] = part[i] * gain;
+    const text = (await model(a)).text.trim();
+    if (/[\p{L}\p{N}]/u.test(text)) return text.replace(/[♪♫]+/g, '').trim();
+  }
+  return '';
+}
+
 const run = {
   async transcribe(model, { audio }) {
     const out = [];
     for (let i = 0; i < audio.length; i += CHUNK) {
       const part = audio.slice(i, i + CHUNK);
-      if (part.length > 4000) out.push((await model(part)).text.trim());
+      if (part.length > 4000) out.push(await hear(model, part));
     }
     return out.join(' ').trim();
   },

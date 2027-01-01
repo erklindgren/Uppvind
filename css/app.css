@@ -1107,3 +1107,480 @@ button:disabled {
   fill: var(--bg);
   stroke: var(--bg);
 }
+
+/* ---------- the idea sky ---------- */
+#sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+#skyb {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#skyb.open {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+#stage.sky #sky {
+  z-index: 5;
+}
+#stage.sky #skyb {
+  z-index: 6;
+}
+#stage.sky header,
+#stage.sky nav,
+#stage.sky #loops,
+#stage.sky #sort,
+#stage.sky #lens,
+#stage.sky #hint,
+#stage.sky #none {
+  visibility: hidden;
+}
+#stage.sky #loops * {
+  visibility: hidden !important;
+}
+#stage.sky #toast {
+  z-index: 9;
+}
+.cn,
+.st,
+.gn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+.cn span {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translate(-50%, -6px);
+  width: max-content;
+  max-width: 180px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sheet) 88%, #0000);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  z-index: 2;
+}
+.cn.on span,
+.cn:focus-visible span {
+  opacity: 1;
+}
+.cn.on {
+  z-index: 3;
+}
+.st {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+}
+.st img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 8px;
+  max-width: none;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.st span {
+  position: absolute;
+  left: 22px;
+  margin-top: 22px;
+  transform: translateX(-50%);
+  width: max-content;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.2;
+  text-shadow:
+    0 0 4px var(--bg),
+    0 0 8px var(--bg);
+  pointer-events: none;
+}
+.st small,
+.st em {
+  display: block;
+  font-style: normal;
+  font-size: 14px;
+  color: var(--dim);
+}
+.st small.burn {
+  color: var(--link);
+}
+.st.pick,
+.st.aim {
+  box-shadow: 0 0 0 2px var(--hot);
+}
+.gn {
+  width: max-content;
+  max-width: 220px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  font-size: 19px;
+  font-weight: 700;
+  translate: -50% -50%;
+  text-shadow: 0 0 8px var(--bg);
+}
+.gn.pick {
+  background: var(--card);
+}
+#skh,
+#sknav,
+#skbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 7;
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px;
+}
+#skh {
+  top: 0;
+  align-items: flex-start;
+  background: linear-gradient(color-mix(in srgb, var(--bg) 92%, #0000) 50%, #0000);
+  padding-bottom: 26px;
+}
+#skh div {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+#skh h2,
+#skh p {
+  margin: 0;
+}
+#skh h2 {
+  font-size: 21px;
+  line-height: 1.15;
+}
+#skh p {
+  color: var(--dim);
+  font-size: 15px;
+}
+#sknav {
+  bottom: 0;
+  justify-content: center;
+  align-items: center;
+  padding-bottom: 16px;
+}
+#skadd {
+  min-height: 56px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 19px;
+  font-weight: 700;
+}
+#skbar {
+  bottom: 0;
+  flex-direction: column;
+  background: var(--sheet);
+  border-radius: 20px 20px 0 0;
+  padding-bottom: 18px;
+}
+#drop {
+  position: absolute;
+  inset: auto 0 0;
+  height: 92px;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font-weight: 700;
+  color: var(--bg);
+  background: linear-gradient(#0000, var(--b2) 60%);
+  opacity: 0.75;
+}
+#drop span {
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--ink);
+}
+#drop.hot {
+  opacity: 1;
+  height: 116px;
+}
+#drop.low {
+  inset: auto 0 40%;
+  background: none;
+}
+.nic {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  position: relative;
+}
+#rep .ring {
+  width: 38px;
+  height: 38px;
+  grid-area: 1 / 1;
+  background:
+    radial-gradient(var(--sheet) 60%, #0000 63%), conic-gradient(var(--hot) var(--p, 0%), var(--line) 0);
+}
+#rep .ring,
+#rep svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+#rep svg {
+  z-index: 1;
+}
+.from {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--link);
+  text-decoration: underline;
+}
+#ipic,
+#spic {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 12px;
+  justify-self: center;
+}
+#pad {
+  width: 100%;
+  max-height: 58vh;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 14px;
+  touch-action: none;
+  cursor: crosshair;
+}
+#dSk {
+  max-height: 96%;
+}
+#pens {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+}
+#pens button {
+  width: 44px;
+  padding: 0;
+  background: var(--c);
+  border: 3px solid var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+}
+#pens button[aria-pressed='true'] {
+  box-shadow: 0 0 0 3px var(--ink);
+  background: var(--c);
+}
+select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+#sst:empty,
+#sin:empty {
+  display: none;
+}
+#sin ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- things on the board ---------- */
+.slab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: auto;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  --p: #ffd76a;
+  color: #2a1a10;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.c1 {
+  --p: #ff9a8f !important;
+}
+.c2 {
+  --p: #a9dcc0 !important;
+}
+.c3 {
+  --p: #a9cdf5 !important;
+}
+.c4 {
+  --p: #d9bdf2 !important;
+}
+.c0 {
+  --p: #ffd76a;
+}
+.slab span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  max-height: 100%;
+}
+.slab.note {
+  background: var(--p);
+  border-radius: 3px;
+  place-items: start;
+  text-align: left;
+  box-shadow: 0 5px 12px rgb(0 0 0 / 0.35);
+}
+.slab.text {
+  background: none;
+  color: var(--p);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+}
+.slab.text.c0 {
+  color: var(--ink);
+}
+.slab.shape {
+  background: color-mix(in srgb, var(--p) 20%, var(--sheet));
+  border: 2px solid var(--p);
+  color: var(--ink);
+  text-align: center;
+}
+.slab.round {
+  border-radius: 20px;
+}
+.slab.oval {
+  border-radius: 50%;
+}
+.slab.diamond {
+  border: 0;
+  background: var(--p);
+  color: #2a1a10;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  font-size: 13px;
+}
+.slab.table {
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.slab table {
+  width: 100%;
+  height: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.slab th,
+.slab td {
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slab th {
+  background: var(--card);
+}
+.slab.pick {
+  outline: 3px solid var(--hot);
+  outline-offset: 2px;
+}
+.slab.diamond.pick {
+  filter: brightness(1.25);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tiles button {
+  min-height: 60px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 4px;
+}
+.dotc {
+  width: 44px;
+  padding: 0 !important;
+  background: var(--p) !important;
+}
+.dotc[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--sheet),
+    0 0 0 5px var(--ink);
+}
+#mgrid {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(64px, 1fr));
+  gap: 4px;
+  overflow-x: auto;
+}
+#mgrid input {
+  min-width: 0;
+  padding: 0 8px;
+}
+#mgrid[hidden] {
+  display: none;
+}
+#svid {
+  width: 100%;
+  max-height: 300px;
+  border-radius: 12px;
+  background: #000;
+}
+#bmsg:empty {
+  display: none;
+}
+#jl ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Messages sit by your thumb, clear of the sky. On the board they stay on top. */
+#toast {
+  top: auto;
+  bottom: 84px;
+}
+#stage.sky #toast {
+  top: 92px;
+  bottom: auto;
+}
+#stage:has(#toast:not([hidden])) #hint {
+  visibility: hidden;
+}

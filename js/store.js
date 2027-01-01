@@ -43,3 +43,22 @@ export async function write(key, value) {
     } catch {}
   }
 }
+
+/* ---------- photos and sketches ---------- */
+// Kept apart from the loops so saving stays quick. { type, data: ArrayBuffer, lines? }
+const MEDIA = 'media:';
+export const putMedia = (id, v) => run('readwrite', (s) => s.put(v, MEDIA + id));
+export async function getMedia(id) {
+  try {
+    return await run('readonly', (s) => s.get(MEDIA + id));
+  } catch {}
+}
+// Clears pictures nothing points to any more.
+export async function tidyMedia(keep) {
+  try {
+    const all = await run('readonly', (s) => s.getAllKeys());
+    for (const k of all)
+      if (String(k).startsWith(MEDIA) && !keep.has(String(k).slice(MEDIA.length)))
+        await run('readwrite', (s) => s.delete(k));
+  } catch {}
+}

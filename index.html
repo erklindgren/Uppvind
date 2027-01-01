@@ -82,9 +82,32 @@
           ><button class="pill" id="back" hidden>Back</button>
         </div>
       </header>
+      <canvas id="sky" aria-hidden="true"></canvas>
       <div id="past"></div>
       <div id="back2"></div>
       <div id="loops"></div>
+      <div id="skyb" role="group" aria-label="Idea sky"></div>
+      <div id="skh" hidden>
+        <button class="pill" id="skback">Back</button>
+        <div>
+          <h2 id="skn">Your sky</h2>
+          <p id="sksub" aria-live="polite"></p>
+        </div>
+        <button class="pill" id="skall">Jump to</button>
+      </div>
+      <div id="skbar" role="toolbar" aria-label="Chosen star" hidden>
+        <b id="sbn"></b>
+        <div class="row">
+          <button id="sbopen">Details</button><button id="sbin">Add inside</button
+          ><button id="sbjoin">Connect</button><button id="sbnext">Next step</button
+          ><button id="sbriv">To the river</button><button id="sbdel">Remove</button
+          ><button id="sbx" aria-label="Unselect">Done</button>
+        </div>
+      </div>
+      <div id="sknav" hidden>
+        <button id="skadd">Add an idea</button><button class="pill" id="skmore">Board tools</button>
+      </div>
+      <div id="drop" hidden><span>Drop here to make it a loop</span></div>
       <div id="ses" hidden><b id="clock" role="timer"></b><span id="snm"></span></div>
       <div id="sbar" hidden>
         <form id="fpop">
@@ -108,8 +131,57 @@
       <div id="hint" hidden><span id="htxt" role="status"></span><button id="hok">Got it</button></div>
       <div id="toast" hidden><span id="tmsg" aria-live="polite"></span><button id="undo">Undo</button></div>
       <nav>
-        <button class="pill" id="blist">Find</button><button id="add">Add a loop</button
-        ><button class="pill" id="rep"><i class="ring" id="rring"></i><span id="rtxt">Repeats</span></button>
+        <button class="pill nic" id="blist" aria-label="Find" title="Find">
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="10.5" cy="10.5" r="6" />
+            <path d="M15 15l5.500 5.500" />
+          </svg></button
+        ><button class="pill nic" id="ide" aria-label="Add an idea" title="Add an idea">
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M10 3.500l1.900 4.900 4.900 1.900-4.900 1.900L10 17.100l-1.900-4.900-4.900-1.900 4.900-1.900z"
+            />
+            <path d="M18.500 14.500v6M15.500 17.500h6" />
+          </svg></button
+        ><button id="add">Add a loop</button
+        ><button class="pill nic" id="rep" title="Repeating loops">
+          <i class="ring" id="rring"></i>
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M5 11a7 7 0 0 1 12-4l2 2M19 4.500V9h-4.500M19 13a7 7 0 0 1-12 4l-2-2M5 19.500V15h4.500"
+            />
+          </svg>
+        </button>
       </nav>
     </div>
     <dialog id="dAdd" aria-labelledby="h1a">
@@ -150,6 +222,7 @@
           >
         </form>
         <div class="row"><button id="blet">Let it go</button></div>
+        <button id="ofs" class="from" hidden></button>
         <div id="arb">
           <p>Life area</p>
           <div class="row" id="ar"></div>
@@ -250,6 +323,8 @@
           ><label for="cf">Flame<input type="color" id="cf" /></label
           ><label for="cl">Overdue<input type="color" id="cl" /></label>
         </div>
+        <h3>Horizon</h3>
+        <div class="row" id="scn"></div>
         <h3>Prefer a list?</h3>
         <p>See your loops as a plain list, grouped by what each one needs.</p>
         <div class="row"><button id="slist" aria-pressed="false">Start in the list</button></div>
@@ -381,8 +456,13 @@
             </dd>
           </div>
           <div>
-            <dt>Stars</dt>
-            <dd>Ideas. They ask nothing of you until you pull one down.</dd>
+            <dt>The sky</dt>
+            <dd>
+              Ideas, before they ask anything of you. Related ones gather into constellations. Tap one for its
+              name, or hold it to fly in, then keep zooming: every star can hold more stars, notes, photos,
+              sketches and links. Drag a star or a whole constellation down to the river to make it a loop.
+              Its star burns while the loop is open and turns gold when you close it.
+            </dd>
           </div>
           <div>
             <dt>Rise up, the cloud</dt>
@@ -405,8 +485,9 @@
           <div>
             <dt>Keyboard</dt>
             <dd>
-              N adds a loop, / finds one, L opens the list, M the month and T returns to today. With a loop
-              selected, C closes it and P parks it. The up and down arrows travel the river.
+              N adds a loop, I adds an idea, S opens the sky, / finds anything, L opens the list, M the month
+              and T returns to today. With a loop selected, C closes it and P parks it. The up and down arrows
+              travel the river.
             </dd>
           </div>
         </dl>
@@ -466,6 +547,131 @@
         <div class="row">
           <button class="go" data-x id="abgo">Start</button><button id="abfresh" hidden>Start fresh</button>
         </div>
+      </div>
+    </dialog>
+    <dialog id="dIdea" aria-labelledby="h1i">
+      <form class="in" id="fIdea">
+        <h2 id="h1i">What could be?</h2>
+        <label for="itx"
+          ><span id="iwh"></span
+          ><textarea
+            id="itx"
+            placeholder="A thought, a link, or a list with one idea per line. Add #tags if you like"
+          ></textarea>
+        </label>
+        <img id="ipic" alt="Picture to save with this idea" hidden />
+        <div class="row">
+          <button type="button" id="imic" hidden>Speak</button><button type="button" id="iph">Photo</button
+          ><button type="button" id="isk">Sketch</button>
+        </div>
+        <p id="fmic2" class="first" hidden>Speak downloads 48 MB the first time, then works offline.</p>
+        <input type="file" id="iphf" accept="image/*" hidden />
+        <label id="igl" for="igr">Constellation<select id="igr"></select></label>
+        <label id="ign" for="ignt" hidden>Its name<input id="ignt" autocomplete="off" /></label>
+        <button class="go" type="submit">Save the idea</button>
+        <div class="row"><button type="button" data-x>Cancel</button></div>
+      </form>
+    </dialog>
+    <dialog id="dStar" aria-label="Idea details">
+      <div class="in">
+        <button id="sup" class="from" hidden></button>
+        <label for="snm">Idea<input id="snm" /></label>
+        <p id="sst"></p>
+        <img id="spic" alt="" hidden />
+        <video id="svid" controls playsinline hidden></video>
+        <div class="row">
+          <button id="sed" hidden>Edit sketch</button
+          ><a id="slk" target="_blank" rel="noopener noreferrer" hidden></a>
+        </div>
+        <label for="snt"
+          >Notes<textarea id="snt" placeholder="What makes this worth keeping?"></textarea>
+        </label>
+        <div id="sin"></div>
+        <div class="row"><button id="sadd">Add inside</button><button id="sgo">Zoom to it</button></div>
+        <label for="stg">Tags<input id="stg" placeholder="#travel #someday" autocomplete="off" /></label>
+        <label id="sgl" for="sgr">Constellation<select id="sgr"></select></label>
+        <form id="sgn" class="inl" hidden>
+          <input
+            id="sgnt"
+            aria-label="New constellation name"
+            placeholder="Name it"
+            autocomplete="off"
+          /><button>Create</button>
+        </form>
+        <button class="go" id="sriv">To the river</button>
+        <div class="row"><button id="slet">Let it go</button><button data-x>Done</button></div>
+      </div>
+    </dialog>
+    <dialog id="dGr" aria-label="Constellation">
+      <form class="in" id="fGr">
+        <label for="gnm">Constellation name<input id="gnm" autocomplete="off" /></label>
+        <p id="gab"></p>
+        <button class="go" type="submit">Save</button>
+        <div class="row">
+          <button type="button" id="glet">Let it all go</button><button type="button" data-x>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dAddb" aria-labelledby="h1b">
+      <div class="in">
+        <h2 id="h1b">Board tools</h2>
+        <div class="tiles">
+          <button id="bnote">Sticky note</button><button id="btext">Text</button
+          ><button id="bshape">Shape</button><button id="btable">Table</button><button id="bsk">Sketch</button
+          ><button id="bphoto">Photo</button><button id="bscan">Scan a page</button
+          ><button id="bvid">Video</button><button id="blink">Link</button>
+        </div>
+        <p id="bmsg" aria-live="polite"></p>
+        <input type="file" id="bscf" accept="image/*" capture="environment" hidden />
+        <input type="file" id="bvif" accept="video/*" hidden />
+        <p>
+          For a flowchart, add a shape, tap it, then choose Next step. Items line up with their neighbors as
+          you drag.
+        </p>
+        <div class="row">
+          <button id="bgrid" aria-pressed="false">Snap to grid</button
+          ><button id="skgrp">Group loose ideas</button>
+        </div>
+        <div class="row"><button data-x>Done</button></div>
+      </div>
+    </dialog>
+    <dialog id="dItem" aria-labelledby="h1m">
+      <div class="in">
+        <h2 id="h1m">Note</h2>
+        <label id="mtl" for="mt">Words<textarea id="mt"></textarea></label>
+        <div id="mgrid" role="group" aria-label="Table cells"></div>
+        <div id="mrows" class="row">
+          <button id="mrp">Add row</button><button id="mcp">Add column</button
+          ><button id="mrm">Remove row</button><button id="mcm">Remove column</button>
+        </div>
+        <div id="msh" class="row" role="group" aria-label="Shape"></div>
+        <div id="mcol" class="row" role="group" aria-label="Color"></div>
+        <div class="row"><button id="mbig">Bigger</button><button id="msml">Smaller</button></div>
+        <button class="go" data-x>Done</button>
+      </div>
+    </dialog>
+    <dialog id="dJump" aria-labelledby="h1j">
+      <div class="in">
+        <h2 id="h1j">Jump to</h2>
+        <div id="jl"></div>
+        <div class="row"><button data-x>Done</button></div>
+      </div>
+    </dialog>
+    <dialog id="dSk" aria-label="Sketch pad">
+      <div class="in">
+        <canvas
+          id="pad"
+          width="1000"
+          height="1000"
+          role="img"
+          aria-label="Sketch area. Draw with a finger, pen or mouse"
+        ></canvas>
+        <div class="row">
+          <span id="pens" role="group" aria-label="Pen color"></span><button id="pun">Undo</button
+          ><button id="pcl">Clear</button>
+        </div>
+        <button class="go" id="pok">Keep this sketch</button>
+        <div class="row"><button data-x>Cancel</button></div>
       </div>
     </dialog>
     <dialog id="dCal" aria-labelledby="h1c">
