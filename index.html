@@ -78,7 +78,7 @@
         <h2 id="h1a">What's on your mind?</h2>
         <label for="txt"
           ><span id="where">Goes into Today</span
-          ><textarea id="txt" placeholder="Fix the gate by Friday: buy hinges, sand the post"></textarea>
+          ><textarea id="txt" placeholder="Plan the party by Friday: send invites, order a cake"></textarea>
         </label>
         <p>
           A colon puts smaller loops inside. Add "every day" or "every other day" to make it repeat. Your
@@ -172,6 +172,23 @@
     <dialog id="dSet" aria-labelledby="h1s">
       <div class="in">
         <h2 id="h1s">Settings</h2>
+        <h3>Get Uppvind</h3>
+        <p id="insp"></p>
+        <div class="row" id="instr" hidden><button id="inst">Install on this device</button></div>
+        <div id="dl" hidden>
+          <p>
+            Or download your own local copy for a computer. It opens in your browser and runs without this
+            site.
+          </p>
+          <div class="row">
+            <a href="downloads/uppvind.html" download>Local version</a
+            ><a href="downloads/uppvind.zip" download>Local version with voice (42 MB)</a>
+          </div>
+          <p>
+            The first is one file: double-click it and go. The second adds voice and search by meaning, and
+            needs Node.js to run. To bring your loops along, save a full backup here and import it there.
+          </p>
+        </div>
         <h3>Colors</h3>
         <div id="ths"></div>
         <div class="cols">
@@ -181,31 +198,28 @@
         </div>
         <h3>Bring loops in</h3>
         <p>
-          Export your tasks from another app as CSV, JSON, calendar (.ics) or text, then pick the file. Or
-          paste a list.
+          Moving from another device? Choose the full backup you saved there. From another app, export your
+          tasks as CSV, JSON, calendar (.ics) or text. You can also paste a list.
         </p>
         <div class="row"><button id="impb">Choose a file</button></div>
         <input type="file" id="impf" accept=".csv,.tsv,.json,.ics,.txt,.md,text/*,application/json" hidden />
         <label for="impt"
           >Paste a list<textarea
             id="impt"
-            placeholder="- Fix the roof&#10;    - Measure&#10;    - Order shingles"
+            placeholder="- Clean the kitchen&#10;    - Wash the dishes&#10;    - Mop the floor"
           ></textarea>
         </label>
         <div id="impr" aria-live="polite"></div>
         <h3>Take loops out</h3>
+        <p>
+          A full backup holds everything, colors included. Use it to move to another device or keep a copy
+          safe.
+        </p>
         <div class="row">
           <button id="xj">Full backup</button><button id="xc">Spreadsheet</button
           ><button id="xm">Checklist</button><button id="xi">Calendar</button>
         </div>
         <p id="xmsg" aria-live="polite"></p>
-        <h3>On this device</h3>
-        <p id="insp"></p>
-        <div class="row"><button id="inst" hidden>Install Uppvind</button></div>
-        <p id="dl" hidden>
-          Or <a href="downloads/uppvind.html" download>download it as one file</a> for your computer. Open it
-          in a browser, with nothing to install. It leaves out voice and search by meaning.
-        </p>
         <h3>Open source</h3>
         <p>
           Uppvind is free software under the AGPL.

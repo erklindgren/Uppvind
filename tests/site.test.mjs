@@ -1,6 +1,6 @@
 // Opens the built site in a real browser and uses the real models.
 // Needs: npm run build, playwright-core, Chrome, and SPEECH set to a WAV file
-// that says "order the cedar boards". The GitHub workflow sets all of this up.
+// that says "buy some bread and milk". The GitHub workflow sets all of this up.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -40,7 +40,7 @@ after(async () => {
   server?.kill();
 });
 
-async function findSauna(words) {
+async function find(words) {
   await page.click('#blist');
   await page.fill('#q', words);
   await page.click('#ask');
@@ -53,7 +53,7 @@ async function findSauna(words) {
 }
 
 test('search by meaning finds a loop that shares no words', async () => {
-  assert.match(await findSauna('a hot steam room'), /sauna/i);
+  assert.match(await find('somewhere to sleep'), /hotel/i);
 });
 
 test('voice writes down what was said', async () => {
@@ -66,7 +66,36 @@ test('voice writes down what was said', async () => {
   });
   const heard = await page.inputValue('#txt');
   console.log('heard:', heard);
-  assert.match(heard, /order|cedar|boards/i);
+  assert.match(heard, /bread|milk/i);
+});
+
+test('a full backup moves everything to another device', async () => {
+  await page.keyboard.press('Escape');
+  await page.click('#set');
+  await page.click('#clr');
+  await page.click('#add');
+  await page.fill('#txt', 'Moved from my old phone');
+  await page.click('#fAdd .go');
+  await page.click('#set');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#xj')]);
+  const saved = await file.path();
+  await page.click('#dSet [data-x]');
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(home);
+  await other.click('#abgo');
+  await other.click('#moods >> text=Okay');
+  await other.click('#set');
+  await other.setInputFiles('#impf', saved);
+  await other.click('#impr >> text=Move in');
+  await other.click('#blist');
+  const list = await other.innerText('#res');
+  assert.match(list, /Moved from my old phone/);
+  assert.doesNotMatch(list, /weekend trip/);
+  await other.context().close();
+
+  await page.click('#set');
+  await page.click('#smp');
 });
 
 test('everything still works with the server gone', async () => {
@@ -74,7 +103,7 @@ test('everything still works with the server gone', async () => {
   await once(server, 'exit');
   await page.reload();
   await page.waitForTimeout(1000);
-  assert.match(await findSauna('somewhere warm to sweat'), /sauna/i);
+  assert.match(await find('making food in the oven'), /bread|loaf/i);
 });
 
 test('nothing was requested from anyone else, and nothing broke', () => {

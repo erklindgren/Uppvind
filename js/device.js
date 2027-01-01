@@ -30,7 +30,7 @@ export function startOffline() {
 
 export function installUI($) {
   refresh = () => {
-    $('inst').hidden = !offer;
+    $('instr').hidden = !offer;
     $('dl').hidden = oneFile || local || standalone();
     $('insp').textContent = oneFile
       ? "You're running the one-file version. Keep the file where it is, because some browsers tie your loops to its location."

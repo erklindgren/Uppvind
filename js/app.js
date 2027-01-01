@@ -30,17 +30,17 @@ const fmt = (d) =>
 function pastSamples() {
   const d = day();
   [
-    [1, 'Order the cedar', 'Home', 1],
-    [1, 'Reply to the county', 'Work', 1],
-    [2, 'Fix the gate latch', 'Home', 1],
-    [2, 'Finish the estimate', 'Work', 3.1],
-    [2, 'Pay the insurance', 'Money', 1],
-    [4, 'Sketch the logo', 'Creative', 1],
-    [5, 'Clear the garage', 'Home', 2.4],
-    [5, 'Call the dentist', 'Health', 1],
-    [8, 'Send the contract', 'Work', 1],
-    [9, 'Sort the seed box', 'Home', 1],
-    [9, 'Edit the chapter', 'Creative', 1.7],
+    [1, 'Return the library books', 'People', 1],
+    [1, 'Reply to the landlord', 'Home', 1],
+    [2, 'Hang the picture frames', 'Home', 1],
+    [2, 'Finish the slides', 'Work', 3.1],
+    [2, 'Pay the phone bill', 'Money', 1],
+    [4, 'Print the photos', 'Creative', 1],
+    [5, 'Clean out the closet', 'Home', 2.4],
+    [5, 'Get new running shoes', 'Health', 1],
+    [8, 'Send the report', 'Work', 1],
+    [9, 'Buy a birthday gift', 'People', 1],
+    [9, 'Paint the bookshelf', 'Creative', 1.7],
   ].forEach(([k, n, area, w]) => S.t.push(mk(n, { s: 'done', done: d - k, w, area })));
   Object.assign(S.hist, { [d - 1]: 3, [d - 2]: 2, [d - 4]: 3, [d - 5]: 1, [d - 8]: 2 });
   S.log.push({ d: d - 2, a: 'Work', m: 40, v: 3 }, { d: d - 4, a: 'Creative', m: 25, v: 2 });
@@ -63,32 +63,32 @@ function samples() {
   const d = day();
   S.last = d;
   S.t = [
-    mk('Send the invoice', { due: d - 3, area: 'Money' }),
-    mk('Call the supplier', { due: d, area: 'Work' }),
+    mk('Pay the electric bill', { due: d - 3, area: 'Money' }),
+    mk('Book a dentist visit', { due: d, area: 'Health' }),
     mk(
-      'Finish the sauna',
+      'Plan a weekend trip',
       {
         due: d + 9,
-        area: 'Home',
-        note: 'Framing is done. Next: choose the stove so the wall opening can be sized.',
+        area: 'People',
+        note: 'Dates are set. Next: pick a hotel so the train can be booked.',
       },
       [
-        mk('Pick a stove', { due: d + 2 }),
-        mk('Hang the door', {}, [mk('Set the hinges'), mk('Fit the latch')]),
-        mk('Build the benches'),
+        mk('Pick a hotel', { due: d + 2 }),
+        mk('Pack the bags', {}, [mk('Find the suitcase'), mk('Charge the camera')]),
+        mk('Book the train'),
       ],
     ),
-    mk('Plan the garden', { area: 'Home' }, [
-      mk('Measure the beds'),
-      mk('Choose plants', {}, [mk('Shade list'), mk('Sun list')]),
-      mk('Order soil'),
+    mk('Learn to bake bread', { area: 'Home' }, [
+      mk('Choose a recipe'),
+      mk('Get ingredients', {}, [mk('Flour'), mk('Yeast')]),
+      mk('Bake a test loaf'),
     ]),
-    mk('Back up the photos', { area: 'Creative' }),
+    mk('Update my resume', { area: 'Work' }),
     mk('Make the bed', { rep: ALL }),
-    mk('Journal', { rep: ALL }),
-    mk('Workout', { rep: 'n:2' }),
-    mk('Renew the website', { s: 'parked', wake: d + 2 }),
-    mk('Outdoor shower by the sauna', { s: 'idea' }),
+    mk('Read a few pages', { rep: ALL }),
+    mk('Stretch', { rep: 'n:2' }),
+    mk('Renew the passport', { s: 'parked', wake: d + 2 }),
+    mk('Host a game night', { s: 'idea' }),
   ];
   S.about = seenAb;
   pastSamples();
@@ -2169,17 +2169,18 @@ $('q').oninput = list;
 $('clr').onclick = () => {
   ds.close();
   focus = null;
-  change('All clear.', () => {
-    S.t = [];
-    S.smp = false;
-    S.off = 0;
-    S.last = day();
-    S.carry = S.gain = 0;
-    S.log = [];
-    S.hist = {};
-    S.mood = S.flow = null;
-  });
+  change('All clear.', empty);
 };
+function empty() {
+  S.t = [];
+  S.smp = false;
+  S.off = 0;
+  S.last = day();
+  S.carry = S.gain = 0;
+  S.log = [];
+  S.hist = {};
+  S.mood = S.flow = null;
+}
 $('smp').onclick = () => {
   ds.close();
   focus = null;
@@ -2488,7 +2489,7 @@ function localBits() {
     const q = $('q').value.trim();
     ans.hidden = false;
     if (!q) {
-      ans.textContent = 'Type what you\'re after, like "where did I leave the sauna".';
+      ans.textContent = 'Type what you\'re after, like "what did I need for the trip".';
       $('q').focus();
       return;
     }
@@ -2712,14 +2713,17 @@ function found(text, name) {
       focus = null;
       toast(m, true);
     };
-  go('Add to mine', () => {
-    change('', () => {
-      S.t.push(...(v.backup ? a.map(fresh) : a.map(conv)));
+  // Someone moving in from another device shouldn't end up mixed in with samples.
+  if (!v.backup || !S.smp)
+    go(S.smp ? 'Use these, clear the samples' : 'Add to mine', () => {
+      change('', () => {
+        if (S.smp) empty();
+        S.t.push(...(v.backup ? a.map(fresh) : a.map(conv)));
+      });
+      done(n + ' added.');
     });
-    done(n + ' added.');
-  });
   if (v.backup)
-    go('Replace mine', () => {
+    go(S.smp ? 'Move in, clear the samples' : 'Replace mine', () => {
       change('', () => {
         const keepAb = S.about;
         S = { ...v.backup, ses: null, touched: true };
