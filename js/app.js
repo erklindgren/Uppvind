@@ -57,7 +57,8 @@ function samples() {
   const seenAb = S && S.about,
     seenScene = S?.scene,
     seenLook = S?.look,
-    seenLooks = S?.looks;
+    seenLooks = S?.looks,
+    seenMotion = S?.motion;
   S = {
     v: 5,
     hist: {},
@@ -106,6 +107,7 @@ function samples() {
   S.scene = seenScene;
   S.look = seenLook;
   S.looks = seenLooks;
+  S.motion = seenMotion;
   firstLook();
   S.sky = sampleSky();
   pastSamples();
@@ -455,7 +457,9 @@ function paintTheme() {
   document.documentElement.style.colorScheme = TH.light ? 'light' : 'dark';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', TH.css['--bg']);
 }
-let still = matchMedia('(prefers-reduced-motion:reduce)').matches,
+// Does this device ask for less motion? Your own choice in the app wins over it.
+const lessMotion = matchMedia('(prefers-reduced-motion:reduce)');
+let still = lessMotion.matches,
   W = 390,
   H = 700,
   U = 390,
@@ -2301,9 +2305,15 @@ function tip() {
                 : !S.tips.rise && r.length >= 8
                   ? 'rise'
                   : null;
+  // First of all, say why nothing's moving.
+  const held = gl && S.about && !!mood() && !up && !focus && !S.ses && still && !S.motion;
+  if (held) tipNow = 'motion';
+  $('hno').hidden = !held;
+  $('hok').textContent = held ? 'Let it flow' : 'Got it';
   $('hint').hidden = !tipNow;
   if (tipNow)
     $('htxt').textContent = {
+      motion: 'Your device asks for less motion, so the river is holding still.',
       hold: 'Press and hold a single loop to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
       sky: 'Those are your ideas. Pinch one open to go in, or double-tap open sky to start one.',
@@ -2312,7 +2322,8 @@ function tip() {
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
     }[tipNow];
 }
-$('hok').onclick = () => learn(tipNow);
+$('hok').onclick = () => (tipNow === 'motion' ? chooseMotion('on') : learn(tipNow));
+$('hno').onclick = () => chooseMotion('off');
 $('nimp').onclick = () => {
   settingsAt('impb');
 };
@@ -3742,13 +3753,25 @@ $('smp').onclick = () => {
   focus = null;
   change('Samples are back.', samples);
 };
-$('mot').onclick = () => {
-  still = !still;
+function setStill(v) {
+  still = v;
   $('mot').setAttribute('aria-pressed', still);
   if (!still) go();
   else if (gl) frame(0.016);
+  tip();
+}
+// Once you've chosen, it stays chosen.
+function chooseMotion(v) {
+  S.motion = v;
+  save(false);
+  setStill(v === 'off');
+}
+const followMotion = () => {
+  still = S.motion ? S.motion === 'off' : lessMotion.matches;
+  $('mot').setAttribute('aria-pressed', still);
 };
-$('mot').setAttribute('aria-pressed', still);
+lessMotion.addEventListener?.('change', () => !S.motion && setStill(lessMotion.matches));
+$('mot').onclick = () => chooseMotion(still ? 'on' : 'off');
 $('skip').onclick = () => {
   ds.close();
   undoS = JSON.stringify(S);
@@ -4796,17 +4819,19 @@ function tick(n) {
   }
   const d = Math.min(0.05, (n - prev) / 1000);
   prev = n;
+  // Asked for first, so one bad frame can't stop the river.
+  requestAnimationFrame(tick);
   // A good day runs wide and unhurried. Its power is in the swell, not the speed.
   ease(calm, 'k', mood() === 3 ? 1 : 0, d, 1.2);
   T += d * (0.75 + fl * 0.95 + surge * 1.8) * (1 - 0.36 * calm.k);
   if (Math.random() < 0.002 && dawn()) render();
   if (sky.full) sky.draw(d, 0);
   else frame(d);
-  requestAnimationFrame(tick);
 }
 load(await read(KEY));
 fill();
 paintTheme();
+followMotion();
 dawn();
 if (S.ses) focus = S.ses.id;
 const ro = new ResizeObserver(size);

@@ -247,7 +247,10 @@
         <p>Your river is running full. Tap + to begin.</p>
         <div class="row"><button id="nimp">Bring tasks in</button><button id="nsmp">Try samples</button></div>
       </div>
-      <div id="hint" hidden><span id="htxt" role="status"></span><button id="hok">Got it</button></div>
+      <div id="hint" hidden>
+        <span id="htxt" role="status"></span><button id="hno" hidden>Keep still</button
+        ><button id="hok">Got it</button>
+      </div>
       <div id="toast" hidden><span id="tmsg" aria-live="polite"></span><button id="undo">Undo</button></div>
       <nav>
         <button id="add" aria-label="Add something" title="Add something">
@@ -455,7 +458,8 @@
           <h3>Motion</h3>
           <p>
             Hold still stops all animation, including the occasional shooting star, satellite and aurora, and
-            saves battery.
+            saves battery. It starts on if your device is set to reduce motion, and keeps whatever you choose
+            here.
           </p>
           <div class="row"><button id="mot" aria-pressed="false">Hold still</button></div>
           <h3>Prefer a list?</h3>
