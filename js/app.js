@@ -3,6 +3,7 @@ import { THEMES, DEFAULT, derive } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
 import { canRecord, prepare, prepared, record, searchByMeaning } from './ai.js';
 import { pull, river } from './energy.js';
+import { booked, hasEvents, readCalendar, unzip } from './calendar.js';
 import { backedUp, backupState, installUI, oneFile, shareFile, startOffline } from './device.js';
 
 const $ = (i) => document.getElementById(i),
@@ -53,6 +54,7 @@ function samples() {
     hist: {},
     theme: S?.theme,
     tips: S?.tips,
+    cals: S?.cals,
     areas: [...AREAS],
     log: [],
     off: 0,
@@ -104,6 +106,7 @@ const stash = () => write(KEY, S).catch(() => {});
 function fill() {
   S.areas ??= [...AREAS];
   S.tips ??= {};
+  S.cals ??= [];
   S.log ??= [];
   S.hist ??= {};
   if (S.smp && (S.v | 0) < 5 && !S.t.some((o) => o.s === 'done')) pastSamples();
@@ -180,7 +183,25 @@ const rootOf = (id) => {
   while (f && f.p) f = find(f.p.id);
   return f && f.o;
 };
-const limit = () => Math.min(5, [5, 2, 4, 5][mood()] + (inFlow() ? 1 : 0));
+// Calendar events are time that's already taken, not unfinished business. They
+// never drain the river. A full day just puts fewer loops in front of you.
+let busyKey = null,
+  busyMin = 0;
+const events = (d) =>
+  S.cals.flatMap((c) => c.ev.filter((e) => e.d === d)).sort((a, b) => (a.a ?? -1) - (b.a ?? -1));
+function busy() {
+  const k = day() + ':' + S.cals.map((c) => c.id).join();
+  if (k !== busyKey) {
+    busyKey = k;
+    busyMin = booked(events(day()));
+  }
+  return busyMin;
+}
+const hours = (m) => (m < 60 ? m + ' min' : Math.round(m / 30) / 2 + ' h');
+const limit = () => {
+  const n = Math.min(5, [5, 2, 4, 5][mood()] + (inFlow() ? 1 : 0));
+  return busy() >= 240 ? Math.max(2, n - (busy() >= 360 ? 2 : 1)) : n;
+};
 let up = false,
   vw = 0,
   scr = 0,
@@ -1117,6 +1138,7 @@ function render() {
         ]
           .filter(Boolean)
           .join(', ');
+  calPill();
   sortUI();
   tip();
   $('none').hidden = !!r.length || up || !!focus || !!S.ses || !S.about;
@@ -1515,6 +1537,13 @@ function sortUI() {
       $(id).focus();
     };
   box.textContent = '';
+  if (S.cals.length) {
+    const b = document.createElement('button');
+    b.className = 'pill calb';
+    b.textContent = 'Calendar: ' + calText(d);
+    b.onclick = () => daySheet(d);
+    box.append(b);
+  }
   for (const [k, title, hint, acts] of [
     [
       'late',
@@ -1615,7 +1644,7 @@ function sortUI() {
     }
     box.append(sec);
   }
-  if (!box.children.length) {
+  if (!box.querySelector('section')) {
     const p = document.createElement('p');
     p.textContent = 'Nothing needs anything from you.';
     box.append(p);
@@ -1841,6 +1870,210 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   f();
 });
+/* ---------- your calendar ---------- */
+function calText(d) {
+  const a = events(d),
+    m = booked(a);
+  return !a.length
+    ? 'nothing booked'
+    : a.length + (a.length > 1 ? ' events' : ' event') + (m ? ', ' + hours(m) : '');
+}
+function calPill() {
+  const b = $('calp');
+  b.hidden = !S.cals.length || up || !!focus || !!S.ses;
+  if (!b.hidden) b.textContent = calText(day())[0].toUpperCase() + calText(day()).slice(1);
+}
+$('calp').onclick = (e) => {
+  e.stopPropagation();
+  daySheet(day());
+};
+const clockAt = (m) =>
+  new Date(2000, 0, 1, 0, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+let dayAt = 0;
+function daySheet(d) {
+  dayAt = d;
+  const a = events(d),
+    m = booked(a),
+    now = day(),
+    lo = Math.min(...S.cals.map((c) => c.from)),
+    hi = Math.max(...S.cals.map((c) => c.to)),
+    ul = document.createElement('ul');
+  $('h1d').textContent = d === now ? 'Today' : d === now + 1 ? 'Tomorrow' : fmt(d);
+  $('dayn').textContent = !a.length
+    ? 'Nothing booked.'
+    : (m ? hours(m) + ' booked. ' : '') +
+      (m >= 360
+        ? 'A full day. Two or three loops is plenty.'
+        : m >= 240
+          ? 'A busy day, so go light on loops.'
+          : m
+            ? 'Room for your own work too.'
+            : 'Your time is open.');
+  for (const e of a) {
+    const li = document.createElement('li'),
+      b = document.createElement('b'),
+      t = document.createElement('small'),
+      r = document.createElement('div'),
+      g = document.createElement('button');
+    li.className = 'need';
+    b.textContent = e.t;
+    t.textContent =
+      (e.a == null || (e.a === 0 && e.b === 1440)
+        ? 'All day'
+        : clockAt(e.a) + (e.b > e.a ? ' to ' + clockAt(e.b) : '')) +
+      (e.f && e.a != null ? ', marked free' : '');
+    b.append(t);
+    r.className = 'row';
+    g.textContent = 'Make a loop';
+    g.setAttribute('aria-label', 'Make a loop for ' + e.t);
+    g.onclick = () => {
+      $('dDay').close();
+      openAdd(null);
+      dueOn = d;
+      $('where').textContent = 'Due ' + (d === now ? 'today' : fmt(d));
+      $('txt').value = 'Get ready for ' + e.t.replace(/[:\n]/g, ' ');
+      preview();
+      $('txt').focus();
+    };
+    r.append(g);
+    li.append(b, r);
+    ul.append(li);
+  }
+  $('dayl').replaceChildren(ul);
+  const due = roots().filter((o) => o.due === d);
+  $('dayd').textContent = due.length ? 'Loops due: ' + due.map((o) => o.n).join(', ') + '.' : '';
+  const old = Math.max(...S.cals.map((c) => now - c.got));
+  $('dayo').textContent =
+    old >= 21 ? 'This calendar was imported ' + old + ' days ago. Import a fresh file to catch changes.' : '';
+  $('dayb').disabled = d <= lo;
+  $('dayf').disabled = d >= hi;
+  if (!$('dDay').open) $('dDay').showModal();
+}
+$('dayb').onclick = () => daySheet(dayAt - 1);
+$('dayf').onclick = () => daySheet(dayAt + 1);
+const SPAN = 183;
+function calList() {
+  const ul = document.createElement('ul');
+  for (const c of S.cals) {
+    const li = document.createElement('li'),
+      n = document.createElement('div'),
+      m = document.createElement('small'),
+      x = document.createElement('button');
+    li.className = 'it';
+    n.className = 'nm';
+    n.textContent = c.n;
+    m.textContent = 'Imported ' + fmt(c.got) + ', covers through ' + fmt(c.to);
+    n.append(m);
+    x.textContent = 'Remove';
+    x.setAttribute('aria-label', 'Remove ' + c.n);
+    x.onclick = () => {
+      change(c.n + ' removed.', () => (S.cals = S.cals.filter((y) => y !== c)));
+      calList();
+    };
+    li.append(n, x);
+    ul.append(li);
+  }
+  $('call').replaceChildren(...(S.cals.length ? [ul] : []));
+}
+// Shows what's in a calendar file before anything is kept.
+function foundCal(files, box) {
+  const d = day(),
+    got = files.map((f) => readCalendar(f.text, { from: d - 1, to: d + SPAN, name: f.name })),
+    some = got.filter((c) => c.ev.length),
+    row = document.createElement('div'),
+    p = document.createElement('p'),
+    ul = document.createElement('ul'),
+    odd = got.reduce((n, c) => n + c.odd, 0);
+  box.replaceChildren(p);
+  if (!some.length) {
+    p.textContent = 'That calendar has nothing in the next six months.';
+    return;
+  }
+  p.textContent = 'Coming up in the next six months:';
+  for (const c of some) {
+    const li = document.createElement('li'),
+      n = c.ev.filter((e) => e.d >= d).length;
+    li.textContent =
+      c.n +
+      ', ' +
+      n +
+      (n === 1 ? ' event' : ' events') +
+      (S.cals.some((x) => x.n === c.n) ? ' (updates the one you have)' : '');
+    ul.append(li);
+  }
+  box.append(ul);
+  if (odd) {
+    const o = document.createElement('p');
+    o.textContent =
+      odd +
+      (odd > 1 ? ' events repeat' : ' event repeats') +
+      " in a way I can't read, so only the first date is included.";
+    box.append(o);
+  }
+  row.className = 'row';
+  const go = (t, f) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t;
+    b.onclick = f;
+    row.append(b);
+  };
+  go('Show on my days', () => {
+    ds.close();
+    box.replaceChildren();
+    change('Your calendar is in. It never drains your river.', () => {
+      for (const c of some) {
+        const x = { id: nid(), n: c.n, got: d, from: c.from, to: c.to, ev: c.ev },
+          i = S.cals.findIndex((y) => y.n === c.n);
+        i < 0 ? S.cals.push(x) : (S.cals[i] = x);
+      }
+    });
+  });
+  go('Make loops instead', () => {
+    const seen = new Set(),
+      a = some
+        .flatMap((c) => c.ev)
+        .filter((e) => e.d >= d && !seen.has(e.t) && seen.add(e.t))
+        .sort((x, y) => x.d - y.d);
+    ds.close();
+    box.replaceChildren();
+    change(a.length + (a.length === 1 ? ' loop added.' : ' loops added.'), () => {
+      if (S.smp) empty();
+      S.t.push(...a.map((e) => mk(e.t, { due: e.d })));
+    });
+  });
+  go('Cancel', () => box.replaceChildren());
+  box.append(row);
+}
+// Takes any file. Calendars with events go to foundCal, the rest become loops.
+async function take(f, box) {
+  const say3 = (t) => {
+      const p = document.createElement('p');
+      p.textContent = t;
+      box.replaceChildren(p);
+    },
+    zip = /\.zip$/i.test(f.name);
+  if (/\.icbu$/i.test(f.name))
+    return say3('That is a Mac calendar archive. In Calendar, pick one calendar, then File, Export, Export.');
+  if (f.size > 5e7) return say3('That file is too big to read here.');
+  try {
+    const files = zip ? await unzip(await f.arrayBuffer()) : [{ name: f.name, text: await f.text() }],
+      cal = files.filter((x) => hasEvents(x.text));
+    if (cal.length) foundCal(cal, box);
+    else if (zip) say3("I couldn't find a calendar with events in that zip file.");
+    else if (box.id === 'calr') say3("I couldn't find any calendar events in that file.");
+    else found(files[0].text, f.name);
+  } catch (e) {
+    console.error(e);
+    say3(/zip/.test(e.message) ? e.message : "That file looks damaged, so I couldn't read it.");
+  }
+}
+$('calb').onclick = () => $('calf').click();
+$('calf').onchange = (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) take(f, $('calr'));
+};
 /* ---------- sheets ---------- */
 const dl = $('dOne');
 function open(o) {
@@ -2185,7 +2418,14 @@ $('bin').onclick = () => {
   dl.close();
   openAdd(sel);
 };
+let dueOn = null;
+function drafted() {
+  const a = draft || parse($('txt').value);
+  if (dueOn != null) for (const o of a) if (o.due == null && !o.rep) o.due = dueOn;
+  return a;
+}
 function openAdd(id) {
+  dueOn = null;
   addTo = id;
   const f = id && find(id);
   $('where').textContent = f ? 'Goes inside ' + f.o.n.toLowerCase() : 'Goes into Today';
@@ -2269,7 +2509,7 @@ function parse(t) {
 }
 let draft = null;
 function preview() {
-  const a = draft || parse($('txt').value);
+  const a = drafted();
   const ul = document.createElement('ul');
   walk(a, (o, p, l) => {
     const li = document.createElement('li');
@@ -2319,7 +2559,7 @@ $('txt').oninput = () => {
   preview();
 };
 function commit(s) {
-  const a = draft || parse($('txt').value);
+  const a = drafted();
   if (!a.length) {
     $('txt').focus();
     return;
@@ -2506,6 +2746,7 @@ const undo = () => {
     S = { ...JSON.parse(undoS), tips };
     undoS = null;
     fill();
+    busyKey = null;
     paintTheme();
     for (const [id, a] of A) if (a.die) A.delete(id);
     save();
@@ -2662,6 +2903,7 @@ function checkIn(first) {
     : inFlow()
       ? 'You got lost in something today, so the river is running fuller.'
       : '';
+  if (S.cals.length) $('enp').append(' Your calendar today: ' + calText(d) + '.');
   if (!first) {
     const box = $('enb'),
       m = {},
@@ -3085,6 +3327,7 @@ $('set').onclick = () => {
   $('impr').replaceChildren();
   $('xmsg').textContent = '';
   startUI();
+  calList();
   ds.showModal();
   ds.firstElementChild.scrollTop = 0;
 };
@@ -3163,6 +3406,7 @@ function found(text, name) {
       change('', () => {
         const keepAb = S.about;
         S = { ...v.backup, ses: null, touched: true };
+        busyKey = null;
         fill();
         S.about = keepAb;
       });
@@ -3175,19 +3419,16 @@ function found(text, name) {
   box.append(ul, row);
 }
 $('impb').onclick = () => $('impf').click();
-$('impf').onchange = async (e) => {
+$('impf').onchange = (e) => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (!f) return;
-  if (f.size > 2e7) {
-    say2('That file is too big to read here.');
-    return;
-  }
-  found(await f.text(), f.name);
+  if (f) take(f, $('impr'));
 };
 $('impt').oninput = () => {
   const t = $('impt').value;
-  t.trim() ? found(t, '') : $('impr').replaceChildren();
+  if (!t.trim()) $('impr').replaceChildren();
+  else if (hasEvents(t)) foundCal([{ name: '', text: t }], $('impr'));
+  else found(t, '');
 };
 const saver = async (name, text, type) => {
   if (await shareFile(name, text, type)) return;

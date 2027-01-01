@@ -55,6 +55,8 @@ Search shows your own loops and notes. It never writes an answer, so it can't ma
 
 Settings reads CSV, JSON, calendar (`.ics`), Markdown and plain text. The CSV reader looks for common column names, so exports from most task apps should work. It also understands the board and list layouts used by Trello and Google Tasks. These were built from the published layouts, so please open an issue with a sample if yours doesn't load.
 
+**Calendars** work differently. Import an `.ics` file, or the `.zip` Google Calendar exports, and Uppvind shows how full each day is. Events never become loops or drain the river unless you ask. It reads repeating events, changed dates and time zones, and keeps only titles and times. It's a snapshot, so import again to update it.
+
 You can save a full backup, a spreadsheet, a checklist or a calendar of due dates.
 
 ## What's in here
@@ -65,6 +67,7 @@ You can save a full backup, a spreadsheet, a checklist or a calendar of due date
 | `js/energy.js`                | How loops and check-ins set the river's strength |
 | `js/theme.js`                 | Turns three colors into a full, readable theme   |
 | `js/formats.js`               | Import and export                                |
+| `js/calendar.js`              | Reads calendar files, repeating events and zips  |
 | `js/store.js`                 | The private database                             |
 | `js/ai.js`, `js/ai-worker.js` | Voice and search by meaning                      |
 | `js/device.js`                | Installing, and backups                          |

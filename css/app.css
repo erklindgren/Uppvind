@@ -814,6 +814,8 @@ input[type='color'] {
   color: var(--dim);
 }
 #sort ul,
+#dayl ul,
+#call ul,
 #enb ul {
   list-style: none;
   margin: 0;
@@ -878,6 +880,11 @@ input[type='color'] {
   display: block;
   color: var(--dim);
 }
+#dayd:empty,
+#dayo:empty,
+#dayl:empty,
+#calr:empty,
+#call:empty,
 #try:empty,
 #pv:empty,
 #xtm:empty {
@@ -925,4 +932,37 @@ input[type='color'] {
 }
 .week small {
   color: var(--dim);
+}
+#calp {
+  margin-top: 6px;
+  pointer-events: auto;
+}
+.calb {
+  margin-bottom: 24px;
+}
+#calr {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--card);
+}
+#calr p {
+  color: var(--ink);
+}
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  text-decoration: underline;
+}
+details p {
+  margin: 0 0 10px;
+}
+.it div.nm {
+  flex: 1;
+}
+button:disabled {
+  opacity: 0.45;
 }

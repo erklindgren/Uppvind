@@ -30,6 +30,7 @@
         <div>
           <h1 id="ttl">Today</h1>
           <p id="sub">Sample loops</p>
+          <button id="calp" class="pill" hidden></button>
         </div>
         <div id="hb">
           <button class="pill" id="up" aria-pressed="false">Rise up</button
@@ -223,13 +224,47 @@
         <h3>Prefer a list?</h3>
         <p>See your loops as a plain list, grouped by what each one needs.</p>
         <div class="row"><button id="slist" aria-pressed="false">Start in the list</button></div>
+        <h3>Your calendar</h3>
+        <p>
+          See how full each day is next to your loops. Events never drain your river; a packed day just puts
+          fewer loops in front of you. Only titles and times are kept, and only on this device.
+        </p>
+        <div class="row"><button id="calb">Import a calendar file</button></div>
+        <input
+          type="file"
+          id="calf"
+          accept=".ics,.ical,.zip,.txt,text/calendar,text/plain,application/zip"
+          hidden
+        />
+        <div id="calr" aria-live="polite"></div>
+        <div id="call"></div>
+        <details>
+          <summary>How to get the file</summary>
+          <p>
+            <b>Google Calendar</b>, on a computer: Settings, Import &amp; export, Export. Choose the .zip file
+            it downloads; there's no need to open it.
+          </p>
+          <p>
+            <b>Apple Calendar</b>, on a Mac: click the calendar's name, then File, Export, Export. Do this for
+            each calendar you want.
+          </p>
+          <p>
+            It's a snapshot, so import a new file when your calendar changes. A calendar with the same name is
+            updated, not doubled.
+          </p>
+        </details>
         <h3>Bring loops in</h3>
         <p>
           Moving from another device? Choose the full backup you saved there. From another app, export your
           tasks as CSV, JSON, calendar (.ics) or text. You can also paste a list.
         </p>
         <div class="row"><button id="impb">Choose a file</button></div>
-        <input type="file" id="impf" accept=".csv,.tsv,.json,.ics,.txt,.md,text/*,application/json" hidden />
+        <input
+          type="file"
+          id="impf"
+          accept=".csv,.tsv,.json,.ics,.zip,.txt,.md,text/*,application/json,application/zip"
+          hidden
+        />
         <label for="impt"
           >Paste a list<textarea
             id="impt"
@@ -389,6 +424,19 @@
         <p>This isn't medical or mental health care.</p>
         <div class="row">
           <button class="go" data-x id="abgo">Start</button><button id="abfresh" hidden>Start fresh</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="dDay" aria-labelledby="h1d">
+      <div class="in">
+        <h2 id="h1d">Today</h2>
+        <p id="dayn"></p>
+        <div id="dayl"></div>
+        <p id="dayd"></p>
+        <p id="dayo"></p>
+        <div class="row">
+          <button id="dayb">Day before</button><button id="dayf">Day after</button
+          ><button data-x>Done</button>
         </div>
       </div>
     </dialog>
