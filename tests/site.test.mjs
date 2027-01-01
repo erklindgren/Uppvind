@@ -136,3 +136,30 @@ test('nothing was requested from anyone else, and nothing broke', () => {
   assert.deepEqual(outside, []);
   assert.deepEqual(errors, []);
 });
+
+test('the view turns only when dragged, and constellations keep their places', async () => {
+  const where = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.cn')].map((b) => [
+        b.dataset.g,
+        Math.round(b.getBoundingClientRect().x),
+        Math.round(b.getBoundingClientRect().y),
+      ]),
+    );
+  await page.reload();
+  await page.waitForSelector('.cn');
+  await page.waitForTimeout(2500);
+  const first = await where();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await where(), first);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(300);
+  assert.notDeepEqual(await where(), first);
+  await page.click('#en >> text=Face ahead');
+  await page.waitForTimeout(2000);
+  assert.deepEqual(await where(), first);
+  await page.reload();
+  await page.waitForSelector('.cn');
+  await page.waitForTimeout(2500);
+  assert.deepEqual(await where(), first);
+});

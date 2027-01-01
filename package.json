@@ -5,10 +5,10 @@
   "scripts": {
     "start": "node serve.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/formats.test.js tests/energy.test.js tests/calendar.test.js tests/stars.test.js",
+    "test": "node --test tests/formats.test.js tests/energy.test.js tests/calendar.test.js tests/stars.test.js tests/camera.test.js",
     "test:site": "node --test tests/site.test.mjs",
     "format": "npx prettier --write ."
   },
   "license": "AGPL-3.0-or-later",
-  "description": "A project tracker that shows your energy as a river of flame"
+  "description": "A project tracker that shows your energy as a river of flame, water or wireframe"
 }

@@ -2,6 +2,7 @@ import { getMedia, putMedia, read, tidyMedia, write } from './store.js';
 import { makeSky } from './sky.js';
 import { wireIdeas } from './ideas.js';
 import { SCENES } from './scenery.js';
+import { LOOK_DOWN, LOOK_UP, makeCamera } from './camera.js';
 import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
 import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
@@ -53,7 +54,9 @@ function pastSamples() {
 }
 function samples() {
   const seenAb = S && S.about,
-    seenScene = S?.scene;
+    seenScene = S?.scene,
+    seenLook = S?.look,
+    seenLooks = S?.looks;
   S = {
     v: 5,
     hist: {},
@@ -100,6 +103,8 @@ function samples() {
   ];
   S.about = seenAb;
   S.scene = seenScene;
+  S.look = seenLook;
+  S.looks = seenLooks;
   S.sky = sampleSky();
   pastSamples();
 }
@@ -458,14 +463,42 @@ const VS = `attribute vec2 p;attribute vec2 uv;attribute vec4 k;uniform vec2 r;u
 /* q: x kind, y overdue, z brightness, w seed */
 const FS =
   NO +
-  `uniform float wave,lt;uniform vec3 rf[4],rm[4],rl[4];varying vec2 v;varying vec4 q;
+  `uniform float wave,lt,lk;uniform vec3 rf[4],rm[4],rl[4],gd;varying vec2 v;varying vec4 q;
 vec3 hue(vec3 f,vec3 m,vec3 l,float o){return o<.5?mix(f,m,o*2.):mix(m,l,o*2.-1.);}
 vec3 ramp(float x,float o){vec3 a=hue(rf[0],rm[0],rl[0],o),b=hue(rf[1],rm[1],rl[1],o),c=hue(rf[2],rm[2],rl[2],o),d=hue(rf[3],rm[3],rl[3],o);
 vec3 m=mix(a,b,smoothstep(.0,.28,x));m=mix(m,c,smoothstep(.22,.55,x));m=mix(m,d,smoothstep(.5,.85,x));return mix(m,vec3(1.,.97,.88),smoothstep(.85,1.25,x));}
+/* The channel: worn banks, ragged on each side in their own way, with cracks that glow near the fire. */
+void bed(float e){float sd=step(0.,v.y)*9.+q.w,big=fb(vec2(v.x*.55+sd,sd*3.1)),fine=n(vec2(v.x*3.1+sd*2.,sd));
+float b=e-.30*big-.07*fine+.02,rock=fb(vec2(v.x*2.3+q.w,v.y*5.)),grit=n(vec2(v.x*9.,v.y*17.));
+if(b<=0.)discard;
+float shore=1.-q.y/1.16,heat=exp(-max(0.,shore-e)*5.5)*min(1.,q.y*1.5);
+float lip=exp(-pow((b-.09)*11.,2.))*smoothstep(.45,.8,n(vec2(v.x*1.1+sd,3.)))*(.3+.9*grit);
+float edge=smoothstep(0.,.05+.2*rock,b);
+if(lk>.5){vec3 k=mix(gd,rf[1],.16+.34*rock+.1*grit);k=mix(k,mix(rf[3],gd,.45),lip*.5);k+=rf[2]*heat*.16*rock;float a=edge*.9*q.z;gl_FragColor=vec4(mix(k,mix(rf[2],vec3(1.),.5),lt*.5)*a,a);return;}
+float cr=abs(n(vec2(v.x*1.5+rock*1.6,v.y*3.4+q.w))-.5),vein=smoothstep(.055,.0,cr)*smoothstep(.05,.3,b);
+float slab=smoothstep(.02,.16,abs(n(vec2(v.x*2.4+sd,v.y*6.+rock))-.5));vec3 k=mix(gd,vec3(.2,.13,.13),.62)*(.25+.85*rock+.5*grit)*(.35+.65*slab)+vec3(.2,.13,.12)*lip;
+k+=(rf[1]*.5*rock+rf[2]*vein*.95)*heat*heat+rf[1]*vein*.1;
+if(lt>.5){float a=edge*(.14+.2*rock+.3*vein*heat+.22*lip)*q.z;gl_FragColor=vec4(mix(rf[1],rf[0],rock)*a,a);return;}
+float a=edge*.93*q.z;gl_FragColor=vec4(k*a,a);}
+/* Water: long streaks riding the current, foam along the banks, glints on top. */
+void water(float e){float riv=step(.1,q.x),sp=mix(1.1,1.9,riv),c=v.x-t*sp;
+float w=fb(vec2(c*.5,v.y*1.2+q.w)),a1=n(vec2(c*.9+w*1.4,v.y*5.+w*2.2+q.w*3.)),a2=n(vec2((c-t*.5)*2.1+w*2.,v.y*11.+w*3.+q.w)),r1=pow(1.-abs(2.*a1-1.),5.),r2=pow(1.-abs(2.*a2-1.),7.);
+float b=e+(w-.5)*.2,foam=smoothstep(.34,.02,b)*smoothstep(.32,.62,fb(vec2(c*2.6,v.y*7.+q.w)));
+float pl=pow(.5+.5*sin((v.x-t*sp)*1.15+q.w+w*1.5),5.),wv=riv*exp(-pow((v.x-wave)*.42,2.))*step(0.,wave);
+float x=.07+.26*w+.05*e+r1*.3*(.4+w)+r2*.3*w+pl*.14*e+foam*.7+wv*.4*e;
+float al=smoothstep(.0,.1,b)*mix(.92,.96,lt);gl_FragColor=vec4(ramp(x*q.z,q.y)*al,al);}
+/* Wireframe: bright edges, lengthwise lines and rungs that ride the current. */
+float ln(float d,float w){return 1.-smoothstep(w*.5,w*1.6,d);}
+void wire(float e){float riv=step(.1,q.x),fy=min(FW(v.y),.5),sp=mix(1.3,2.3,riv),c=v.x-t*sp,fx=FW(v.x),ru=mix(1.6,2.,riv);
+if(q.x>2.5){float a=max(ln(e,fy*1.1)*.55,ln(abs(fract(v.x*1.)-.5),fx)*.28*(1.-smoothstep(.12,.4,fx)))*q.z;gl_FragColor=vec4(mix(rf[1],rf[2],.5)*a,a*lt);return;}
+float edge=ln(e,fy*1.4),len=ln(abs(fract(abs(v.y)*1.5+.5)-.5)/1.5,fy*.8)*.5*(1.-smoothstep(.2,.5,fy)),rung=ln(abs(fract(c*ru)-.5)/ru,fx)*(1.-smoothstep(.1,.35,fx*ru));
+float pl=pow(.5+.5*sin(c*1.15+q.w),6.),wv=riv*exp(-pow((v.x-wave)*.42,2.))*step(0.,wave);
+float g=max(edge,max(len,rung*.75)),a=min(1.,g*(.75+.5*pl+wv)+.07+.1*pl+.2*wv);a*=min(1.,q.z);
+float body=.82*min(1.,q.z);gl_FragColor=vec4(ramp(mix(mix(.5,.74,edge)+pl*.12+wv*.2,.3,lt),q.y)*a+gd*body*(1.-a),max(a*.6,body));}
 void main(){float e=1.-abs(v.y);
-if(q.x>2.5){float b=e*(1.+.16*(n(vec2(v.x*2.6+q.w,v.y*2.))-.5)),r=n(vec2(v.x*5.,v.y*9.+q.w)),w=smoothstep(0.,.05,b)*(1.-smoothstep(.1,.2,b)),i=smoothstep(.06,.2,b),s=smoothstep(.2,.62,b);
-vec3 k=mix(rf[0],rf[1],.35+.5*r)*(.5+.75*q.y)*w+rf[1]*(.05+.1*s)*i*(.6+.8*r);if(lt>.5){float a=(w*.55+i*.2)*q.z;gl_FragColor=vec4(mix(rf[1],rf[0],r)*a,a);return;}
-float a=max(w*.9,i*.72)*q.z;gl_FragColor=vec4(k*q.z,a);return;}
+if(lk>1.5&&(q.x<.5||q.x>2.5)){wire(e);return;}
+if(q.x>2.5){bed(e);return;}
+if(lk>.5&&q.x<.5){water(e);return;}
 if(q.x>1.5){float d=1.-length(v);if(d<0.)discard;float a=d*d*q.z;gl_FragColor=vec4(ramp(mix(.8,.5,lt),q.y)*a,a*lt);return;}
 if(q.x>.5){float a=e*e*q.z;gl_FragColor=vec4(ramp(.3,q.y)*a,0.);return;}
 float riv=step(.1,q.x),sp=mix(1.75,2.9,riv),c=v.x-t*sp;
@@ -475,11 +508,17 @@ float x=e*.7+(f-.5)*1.75*(.35+.65*abs(v.y))+st*.5*e+pl*.3*e+wv*.42*e-.08;
 float al=smoothstep(.03,.2,x);gl_FragColor=vec4(ramp(x*q.z,q.y)*al,al*mix(.86,1.,lt));}`;
 const BF =
   NO +
-  `uniform vec2 r;uniform float hz,mx,E,lt;uniform vec3 cT,cL,cG,cS,cW;uniform vec3 cam;void main(){vec2 s=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y);s=mix(s,(s-cam.xy)/cam.z,.35);float y=(s.y-hz)/r.y;vec3 c;
+  `uniform vec2 r;uniform float hz,h0,f,mx,E,lt,lk,pan;uniform vec4 o,a;uniform vec3 cT,cL,cG,cS,cW,cN;uniform vec3 cam;
+float gr(vec2 g){vec2 w=FW(g),d=abs(fract(g-.5)-.5);vec2 l=(1.-smoothstep(w*.4,w*1.5,d))*(1.-smoothstep(.15,.5,w));return max(l.x,l.y);}
+void main(){vec2 s=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y);s=mix(s,(s-cam.xy)/cam.z,.35);float y=(s.y-hz)/r.y;vec3 c;
 float gl=exp(-abs(y)*22.)*exp(-pow((s.x-mx)/r.x*2.2,2.));
-if(y<0.){c=mix(cL,cT,clamp(-y*5.5,0.,1.));vec2 g=s/r.y*42.;vec2 i=floor(g);float q=h(i+3.);vec2 o=fract(g)-.5;c+=step(.93,q)*smoothstep(.13,.0,length(o))*(.35+.3*sin(t*.5+q*90.))*mix(1.,-.6,lt);}
-else{float z=1./(y+.03);float w=fb(vec2((s.x-mx)/r.x*z*1.1,z*1.5+t*2.4));c=mix(cG,cS,min(1.,w*w*1.7))*mix(.55+.6*smoothstep(0.,.5,y),1.,lt);}
-c=mix(c+cW*gl*.6*E,mix(c,cW,min(1.,gl*.45*E)),lt);gl_FragColor=vec4(c,1.);}`;
+/* Where this pixel lands on the ground. o: camera x, z, height. a: sin and cos of turn, then tilt. */
+float yv=(s.y-h0)/f,fw=a.w-yv*a.z,dn=max(1e-4,a.z+yv*a.w),k=o.z/dn,rt=(s.x-r.x*.5)/f*k;fw*=k;
+vec2 G=vec2(o.x+rt*a.y+fw*a.x,o.y+fw*a.y-rt*a.x);float far=length(G-o.xy);
+if(y<0.){c=mix(cL,cT,clamp(-y*5.5,0.,1.));float N=floor(6.28319*f*42./r.y),cw=6.28319*f/N;vec2 g=vec2((s.x-r.x*.5)/cw+pan*N/6.28319,(s.y-hz)/cw);vec2 i=floor(g);i.x=mod(i.x,N);float q=h(i+3.);vec2 p=fract(g)-.5;c+=step(.93,q)*smoothstep(.13,.0,length(p))*(.35+.3*sin(t*.5+q*90.))*mix(1.,-.6,lt);}
+else if(lk>1.5){float w=gr(vec2(G.x*2.,G.y*2.+t*1.1));c=cG+mix(cN*.55,(cN-1.)*.5,lt)*w*exp(-far*.07)+cN*.05*exp(-y*9.)*(1.-lt);}
+else{float w=fb(vec2(G.x*r.y/r.x*1.1,G.y*2.+t*mix(2.4,1.3,min(1.,lk))));w=mix(w,.5,smoothstep(3.,24.,far));c=mix(cG,cS,min(1.,w*w*1.7))*mix(.55+.6*smoothstep(0.,.5,y),1.,lt);}
+c=mix(c+cW*gl*mix(.6,.4,step(.5,lk))*E,mix(c,cW,min(1.,gl*.45*E)),lt);gl_FragColor=vec4(c,1.);}`;
 const QV = 'attribute vec2 p;varying vec2 c;void main(){c=p*.5+.5;gl_Position=vec4(p,0,1);}';
 const BL = `precision mediump float;varying vec2 c;uniform sampler2D s;uniform vec2 d;void main(){vec3 o=texture2D(s,c).rgb*.2;o+=(texture2D(s,c+d*1.4).rgb+texture2D(s,c-d*1.4).rgb)*.19;o+=(texture2D(s,c+d*3.3).rgb+texture2D(s,c-d*3.3).rgb)*.13;o+=(texture2D(s,c+d*5.2).rgb+texture2D(s,c-d*5.2).rgb)*.08;gl_FragColor=vec4(o,1.);}`;
 const CM = `precision mediump float;varying vec2 c;uniform sampler2D s;uniform float m;void main(){vec3 o=texture2D(s,c).rgb;gl_FragColor=vec4(o*o*m+o*m*.35,0.);}`;
@@ -543,8 +582,12 @@ function prog(v, f) {
   return p;
 }
 function initGL() {
-  P = prog(VS, FS);
-  B = prog('attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}', BF);
+  // Crisp lines at any distance, where the device can measure them.
+  const fw = gl.getExtension('OES_standard_derivatives')
+    ? '#extension GL_OES_standard_derivatives : enable\n#define FW fwidth\n'
+    : '#define FW(x) (x*0.+.03)\n';
+  P = prog(VS, fw + FS);
+  B = prog('attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}', fw + BF);
   Q = prog(QV, BL);
   C = prog(QV, CM);
   fb = [];
@@ -552,6 +595,39 @@ function initGL() {
   qb = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, qb);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+}
+/* ---------- your view: it only moves when you move it ---------- */
+const eye = makeCamera(),
+  look = { a: 0, b: 0, home: false };
+let lookK = 1, // 0 from above or inside a loop, where the view is fixed
+  warp = false, // is the view turned at all
+  pj = null; // carries points on the ground into the turned view
+const carry = (x, y) => eye.carry(x, y);
+// Behind the usual view the river is laid out on the ground itself, as (x, -z).
+const ground = (x, y) => {
+  const p = eye.see(x, -y);
+  return p && [p[0], p[1], eye.f / p[2], p[2]];
+};
+function aimEye(d) {
+  const r = (v, to, k) => (still || Math.abs(to - v) < 0.002 ? to : v + (to - v) * Math.min(1, d * k));
+  if (Math.abs(look.a) > Math.PI) look.a -= Math.sign(look.a) * Math.PI * 2;
+  if (look.home) {
+    look.a = r(look.a, 0, 5);
+    look.b = r(look.b, 0, 5);
+    if (!look.a && !look.b) look.home = false;
+  }
+  lookK = r(lookK, up || focus || S.ses ? 0 : 1, 5);
+  const k = lookK * (1 - ss());
+  eye.aim(look.a * k, look.b * k);
+  warp = eye.turned;
+}
+const facing = () => Math.abs(look.a) < 0.06 && Math.abs(look.b) < 0.06;
+function turnBy(a, b) {
+  look.home = false;
+  look.a += a;
+  look.b = Math.max(LOOK_UP, Math.min(LOOK_DOWN, look.b + b));
+  if (!facing()) learn('look');
+  if (still) frame(0.016);
 }
 let D = new Float32Array(8 * 120000),
   nV = 0;
@@ -582,6 +658,15 @@ function ribbon(pts, kind, o, b, s, wm = 1) {
     dy /= l;
     const w = p[2] * wm,
       R = [p[0] - dy * w, p[1] + dx * w, p[0] + dy * w, p[1] - dx * w, p[3], p[4] ?? o, b * (p[5] ?? 1)];
+    if (pj) {
+      const e = pj(R[0], R[1]),
+        g = pj(R[2], R[3]);
+      if (!e || !g) {
+        L = null;
+        continue;
+      }
+      [R[0], R[1], R[2], R[3]] = [e[0], e[1], g[0], g[1]];
+    }
     if (L) {
       const q = (r, j) => vtx(r[j * 2], r[j * 2 + 1], r[4], j ? 1 : -1, kind, r[5], r[6], s);
       q(L, 0);
@@ -594,7 +679,13 @@ function ribbon(pts, kind, o, b, s, wm = 1) {
     L = R;
   }
 }
-function dot(x, y, r, o, b) {
+function dot(x, y, r, o, b, h = 0) {
+  if (pj) {
+    const p = pj(x, y);
+    if (!p || p[2] * r > H * 0.1) return;
+    [x, y, r, h] = [p[0], p[1], r * p[2], h * p[2]];
+  }
+  y -= h;
   const c = (i, j) => vtx(x + i * r, y + j * r, i, j, 2, o, b, 0);
   c(-1, -1);
   c(1, -1);
@@ -718,6 +809,8 @@ const rw = (y, steady) => {
   // Swells run up to the banks. Only flow lifts the river over them.
   return now && wave <= 0 ? Math.min(w, cw(y) * Math.max(1, fl / ch)) : w;
 };
+// A spot on the river, as you see it now.
+const land = (y) => (warp && carry(mid(y), y)) || [mid(y), y];
 /* tongues that peel off the banks and embers that ride ahead */
 const emb = Array.from({ length: 30 }, (_, i) => ({
   f: i / 30,
@@ -725,32 +818,35 @@ const emb = Array.from({ length: 30 }, (_, i) => ({
   h: (i * 0.37) % 1,
   v: 0.16 + 0.14 * ((i * 0.61) % 1),
 }));
+// One tongue off the river's edge. X and R give the river's middle and half width at y.
+function tongue(j, f, y, reach, X, R, a = 1) {
+  const lap = 0.5 + 0.5 * Math.sin(T * 2.3 + j * 2.4),
+    sd = j % 2 ? 1 : -1,
+    q = [],
+    rr = R(y);
+  // Each tongue reaches up, curls out and falls back in its own time.
+  const len = reach * (0.24 + 0.1 * Math.sin(j * 3.1) + 0.2 * lap),
+    out = rr * (0.35 + 0.6 * lap + 0.2 * Math.sin(j * 1.9 + T * 1.6)),
+    al = Math.sin(Math.PI * Math.min(1, f * 1.15)) * Math.min(1.1, fl) * a;
+  for (let i = 0; i <= 16; i++) {
+    const k = i / 16,
+      yy = y - len * k,
+      w = R(yy);
+    q.push([
+      X(yy) + sd * (w * 0.72 + out * Math.pow(k, 1.9) + rr * 0.16 * k * Math.sin(k * 5 - T * 4.2 + j)),
+      yy,
+      rr * 0.24 * Math.pow(1 - k, 0.85) * Math.min(1, 0.05 + k * 4),
+      (k * len) / (rr * 0.9),
+    ]);
+  }
+  ribbon(q, 0, 0, 0.35 + 0.62 * al, j * 1.3);
+}
 function lick(d) {
   const go = (f) => hz + (H * 1.08 - hz) * Math.pow(1 - f, 2.3);
   for (let j = 0; j < 18; j++) {
     const f = (j / 18 + T * 0.095) % 1,
-      lap = 0.5 + 0.5 * Math.sin(T * 2.3 + j * 2.4),
-      sd = j % 2 ? 1 : -1,
-      y = go(f),
-      q = [],
-      rr = rw(y);
-    if (rr < 2.5) continue;
-    // Each tongue reaches up, curls out and falls back in its own time.
-    const len = (y - hz) * (0.24 + 0.1 * Math.sin(j * 3.1) + 0.2 * lap),
-      out = rr * (0.35 + 0.6 * lap + 0.2 * Math.sin(j * 1.9 + T * 1.6)),
-      al = Math.sin(Math.PI * Math.min(1, f * 1.15)) * Math.min(1.1, fl);
-    for (let i = 0; i <= 16; i++) {
-      const k = i / 16,
-        yy = y - len * k,
-        w = rw(yy);
-      q.push([
-        mid(yy) + sd * (w * 0.72 + out * Math.pow(k, 1.9) + rr * 0.16 * k * Math.sin(k * 5 - T * 4.2 + j)),
-        yy,
-        rr * 0.24 * Math.pow(1 - k, 0.85) * Math.min(1, 0.05 + k * 4),
-        (k * len) / (rr * 0.9),
-      ]);
-    }
-    ribbon(q, 0, 0, 0.35 + 0.62 * al, j * 1.3);
+      y = go(f);
+    if (rw(y) > 2.5) tongue(j, f, y, y - hz, mid, rw);
   }
   if (!still)
     for (const e of emb) {
@@ -764,13 +860,74 @@ function lick(d) {
         w = rw(y);
       dot(
         mid(y) + e.o * w,
-        y - e.h * w * 0.9,
+        y,
         Math.max(1.2, w * 0.075),
         0,
         0.9 * Math.sin(Math.PI * e.f) * fl,
+        e.h * w * 0.9,
       );
     }
 }
+/* ---------- turn around, and the river runs back through what you've closed ---------- */
+const Y1 = () => H * 1.06,
+  backZ = (j) => eye.ground(0, Y1())[1] + (j - (SL[0] - 1.06) / 0.42) * 0.9;
+function behind() {
+  const y1 = Y1(),
+    [x1, z1] = eye.ground(mid(y1), y1),
+    k = z1 / eye.f,
+    w1 = rw(y1, true) * k,
+    c1 = cw(y1) * k,
+    u1 = uAt(y1),
+    du = (4.2 * (H - hz)) / eye.f;
+  return {
+    z1,
+    u: (y) => u1 - (z1 + y) * du,
+    x(y) {
+      const t = Math.max(0, z1 + y),
+        m = Math.min(1, t / 2.5);
+      return x1 * (1 - m * m * (3 - 2 * m)) + (0.3 * Math.sin(t * 0.62) * m) / (1 + t * 0.12);
+    },
+    w: (y) =>
+      w1 * (0.94 + 0.2 * beat(u1 - (z1 + y) * du)) * (1 - 0.35 * Math.min(1, Math.max(0, z1 + y) / 14)),
+    c: () => c1,
+  };
+}
+// The whole river as you'd see it from anywhere: ahead, under you and behind.
+function allRound(pts, bk, half, bri) {
+  const out = pts.map(([x, y, w, u, c, b]) => {
+    const [gx, z] = eye.ground(x, y);
+    return [gx, -z, (w * z) / eye.f, u, c, b];
+  });
+  for (let i = 1; i <= 64; i++) {
+    const y = -bk.z1 + 400 * Math.pow(i / 64, 3.4);
+    out.push([bk.x(y), y, half(y), bk.u(y), 0, bri ? 0.9 + 0.34 * beat(bk.u(y)) : 1]);
+  }
+  return out;
+}
+function pastFlame(p, y, u, X, R) {
+  const m = X(y),
+    k = R(y),
+    L = u * 0.3,
+    t = [],
+    a = [m + p.g * (k + u * 0.1), y],
+    b = [m + p.g * (k + u * 0.03), y + L * 0.08],
+    c = [X(y - L * 0.5) + p.g * R(y - L * 0.5) * 0.8, y - L * 0.35],
+    e = [X(y - L), y - L],
+    sz = u * (0.022 + 0.012 * Math.sqrt(p.w));
+  for (let i = 0; i <= 20; i++) {
+    const f = i / 20,
+      z = bez(a, b, c, e, f);
+    t.push([z[0], z[1], sz * (0.3 + 1.25 * f) * Math.min(1, 0.08 + f * 4), f * 3]);
+  }
+  ribbon(t, 0, 0, 1.05, p.i);
+  dot(a[0], a[1], sz * 2.4, 0, 1);
+}
+// Where a closed loop sits on the ground once it's behind the usual view.
+const behindAt = (p, bk) => {
+  const y = -backZ(p.i - adv),
+    u = (U * 1.45 * bk.z1) / eye.f;
+  return { y, u, x: bk.x(y) + p.g * (bk.w(y) + u * 0.1) };
+};
 // How far a loop's color has turned at s, from where it leaves the river (0) to
 // its tip (1). It starts at the tip and creeps back as the days pass.
 const turned = (s, o) => {
@@ -779,7 +936,7 @@ const turned = (s, o) => {
     x = Math.max(0, Math.min(1, (s - from) / 0.5));
   return x * x * (3 - 2 * x) * (0.5 + 0.5 * o);
 };
-function curl(E, dir, C, R, g, k, o, seed, b) {
+function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1]) {
   /* one tongue: leaves E, wraps round C, ends in a point */
   const px = R * cam.s;
   if (px < 2.5 || k < 0.02) return;
@@ -792,7 +949,7 @@ function curl(E, dir, C, R, g, k, o, seed, b) {
     N = px < 14 ? 26 : px < 50 ? 50 : 84,
     nb = Math.round(N * 0.24),
     pts = [];
-  const u0 = uAt(E[1]);
+  const u0 = uAt(ey);
   let u = 0,
     lp = E;
   const tot = 6.9 * k;
@@ -945,25 +1102,71 @@ function inner(o, a, d, live) {
     inner(k, c, d, live);
   });
 }
+// Loops stand up from the ground and always face you, so their names stay readable.
+function stand(a, root) {
+  if (!warp) a.t = null;
+  else if (root) {
+    const p = carry(a.x, a.E[1]),
+      e = carry(a.E[0], a.E[1]),
+      n = carry(a.E[0] + a.D[0] * 12, a.E[1] + a.D[1] * 12);
+    if (!p || !e || !n || p[2] > 2.6) a.t = { off: true };
+    else {
+      const l = Math.hypot(n[0] - e[0], n[1] - e[1]) || 1;
+      a.t = {
+        s: p[2],
+        x: p[0] - a.x * p[2],
+        y: p[1] - a.E[1] * p[2],
+        d: p[3],
+        b: Math.min(1, (2.6 - p[2]) * 1.6),
+        front: p[3] < e[3] - 0.05,
+        E: [e[0], e[1]],
+        D: [(n[0] - e[0]) / l, (n[1] - e[1]) / l],
+      };
+    }
+  }
+  const t = a.t;
+  a.off = !!t?.off;
+  a.sx = t ? a.x * t.s + t.x : a.x;
+  a.sy = t ? a.y * t.s + t.y : a.y;
+  a.sR = t ? a.R * t.s : a.R;
+  a.sE = !t ? a.E : root ? t.E : [a.E[0] * t.s + t.x, a.E[1] * t.s + t.y];
+  a.sD = t && root ? t.D : a.D;
+}
+function standAll() {
+  const go = (list, t) => {
+    for (const o of list) {
+      const a = A.get(o.id);
+      if (!a || a.x == null) continue;
+      if (t) a.t = t;
+      a.root = !t;
+      stand(a, !t);
+      if (!a.off) go(kids(o), a.t || {});
+      else for (const k of kids(o)) if (A.get(k.id)) A.get(k.id).off = true;
+    }
+  };
+  go(top5(), null);
+}
 function paintTree(o, l) {
   const a = A.get(o.id);
   if (
     !a ||
-    a.x == null ||
-    (l === 0 && (a.y * cam.s + cam.y < -a.R * cam.s * 2 || a.y * cam.s + cam.y > H + a.R * cam.s * 3))
+    a.sx == null ||
+    a.off ||
+    (l === 0 && (a.sy * cam.s + cam.y < -a.sR * cam.s * 2 || a.sy * cam.s + cam.y > H + a.sR * cam.s * 3))
   )
     return;
   const h = a.hold || 0;
   curl(
-    a.E,
-    a.D,
-    [a.x, a.y],
-    a.R * (1 - h * 0.45),
+    a.sE,
+    a.sD,
+    [a.sx, a.sy],
+    a.sR * (1 - h * 0.45),
     -a.g,
     a.k * (1 - h * 0.5),
     a.o || 0,
     (o.id * 1.7) % 9,
-    (a.b || 1) * (1 + h * 0.5),
+    (a.b || 1) * (a.t?.b ?? 1) * (1 + h * 0.5),
+    a.E[1],
   );
   if (l < 3 && !(S.ses && S.ses.id === o.id)) for (const k of kids(o)) paintTree(k, l + 1);
 }
@@ -989,13 +1192,15 @@ function travel(d) {
     else render();
   }
   const b = $('en'),
-    on = Math.abs(adv) > 0.6;
-  if (on !== (b.dataset.far === '1')) {
-    b.dataset.far = on ? '1' : '';
-    if (on) enUI('To now');
+    w = wayBack();
+  if (w !== (b.dataset.far || '')) {
+    b.dataset.far = w;
+    if (w) enUI(w);
     else render();
   }
 }
+const wayBack = () =>
+  up || focus ? '' : Math.abs(adv) > 0.6 ? 'To now' : facing() || look.home ? '' : 'Face ahead';
 // How much of the sky shows: none from above, or while you're inside a loop.
 const skyAlpha = () => (1 - ss()) * Math.max(0, Math.min(1, 1 - (cam.s - 1) * 1.6)) * (S.ses ? 0.4 : 1);
 function frame(d) {
@@ -1027,7 +1232,9 @@ function burnFrame(d) {
   pe.style.opacity = Math.max(0, vw * 2 - 1);
   pe.style.transform = `translateY(${todayY()}px)`;
   hz = hz0() - H * 1.5 * ss();
+  aimEye(d);
   layout(d);
+  standAll();
   const f = flow();
   fl = still ? f : fl + (f - fl) * Math.min(1, d * 1.8);
   ch = still ? channel() : ch + (channel() - ch) * Math.min(1, d * 1.4);
@@ -1062,15 +1269,18 @@ function burnFrame(d) {
     cam.y = H / 2 - ny * cam.s;
   }
   nV = 0;
+  const bk = warp && behind();
   const bedA = (1 - ss()) * Math.max(0, Math.min(1, 1 + adv));
   if (bedA > 0.02) {
     const bd = [];
     for (let i = 0; i <= 90; i++) {
       const p = i / 90,
         y = hz + (H * 1.06 - hz) * Math.pow(p, 1.35);
-      bd.push([mid(y), y, cw(y) * 1.16 + 1.5, uAt(y)]);
+      bd.push([mid(y), y, cw(y) * 1.3 + 1.5, uAt(y)]);
     }
-    ribbon(bd, 3, Math.min(1, fl / ch), bedA, 4.7);
+    pj = bk ? ground : null;
+    ribbon(bk ? allRound(bd, bk, () => bk.c() * 1.3) : bd, 3, Math.min(1, fl / ch), bedA, 4.7);
+    pj = null;
   }
   const rv = [];
   for (let i = 0; i <= 110; i++) {
@@ -1078,16 +1288,21 @@ function burnFrame(d) {
       y = hz + (H * 1.06 - hz) * Math.pow(p, 1.35);
     rv.push([mid(y), y, rw(y), uAt(y), 0, 0.9 + 0.34 * beat(uAt(y))]);
   }
-  for (const o of top5().reverse()) paintTree(o, 0);
+  const order = top5().reverse(),
+    dist = (o) => A.get(o.id)?.t?.d ?? 0,
+    near = (o) => A.get(o.id)?.t?.front;
+  if (warp) order.sort((a, b) => dist(b) - dist(a));
+  for (const o of order) if (!near(o)) paintTree(o, 0);
   for (const [, a] of A)
     if (a.die) {
       a.k -= d * 1.5;
-      if (a.k > 0)
+      stand(a, a.root);
+      if (a.k > 0 && !a.off)
         curl(
-          a.E,
-          a.D,
-          [a.x + (mid(a.y) - a.x) * (1 - a.k) * 0.8, a.y],
-          a.R * (0.4 + 0.6 * a.k),
+          a.sE,
+          a.sD,
+          [a.sx + (a.sE[0] - a.sx) * (1 - a.k) * 0.8, a.sy],
+          a.sR * (0.4 + 0.6 * a.k),
           -a.g,
           a.k,
           0,
@@ -1096,28 +1311,20 @@ function burnFrame(d) {
         );
     }
   for (const [id, a] of A) if (a.die && a.k <= 0) A.delete(id);
-  if (!up && !focus && adv < 0 && vw < 0.3)
+  if (!up && !focus && vw < 0.3)
     for (const p of PR) {
       const y = rideAt(p.i - adv);
-      if (y < hz0() + 6 || y > H + 120) continue;
-      const q = Math.min(1.5, (y - hz0()) / (SL[0] * H - hz0())),
-        m = mid(y),
-        k = rw(y),
-        L = U * 0.3 * q,
-        t = [],
-        a = [m + p.g * (k + U * 0.1 * q), y],
-        b = [m + p.g * (k + U * 0.03 * q), y + L * 0.08],
-        c = [mid(y - L * 0.5) + p.g * rw(y - L * 0.5) * 0.8, y - L * 0.35],
-        e = [mid(y - L), y - L],
-        sz = U * (0.022 + 0.012 * Math.sqrt(p.w)) * q;
-      for (let i = 0; i <= 20; i++) {
-        const f = i / 20,
-          z = bez(a, b, c, e, f);
-        t.push([z[0], z[1], sz * (0.3 + 1.25 * f) * Math.min(1, 0.08 + f * 4), f * 3]);
+      if (warp && y > Y1()) {
+        const g = behindAt(p, bk);
+        if (-g.y < -24) continue;
+        pj = ground;
+        pastFlame(p, g.y, g.u, bk.x, bk.w);
+      } else if (adv < 0 && y > hz0() + 6 && y < H + 120) {
+        pj = warp ? carry : null;
+        pastFlame(p, y, U * Math.min(1.5, (y - hz0()) / (SL[0] * H - hz0())), mid, rw);
       }
-      ribbon(t, 0, 0, 1.05, p.i);
-      dot(a[0], a[1], sz * 2.4, 0, 1);
     }
+  pj = null;
   if (vw > 0.3 && !focus)
     for (const p of PA) {
       const y = todayY() + p.y;
@@ -1137,18 +1344,29 @@ function burnFrame(d) {
       ribbon(q, 0, 0, 1, p.y * 0.13);
       dot(a[0], a[1], sz * 2.6, 0, ss());
     }
-  ribbon(rv, 0.2, 0, 1.02 + surge * 0.35, 1.3);
-  lick(d);
+  pj = bk ? ground : null;
+  ribbon(bk ? allRound(rv, bk, bk.w, true) : rv, 0.2, 0, 1.02 + surge * 0.35, 1.3);
+  if (S.look !== 'wire' && S.look !== 'water') {
+    if (bk)
+      for (let j = 0; j < 16; j++) {
+        const f = (j / 16 + T * 0.05) % 1;
+        tongue(j + 3, f, -bk.z1 + 13 * (1 - f), 1.1, bk.x, bk.w);
+      }
+    pj = bk ? carry : null;
+    lick(d);
+  }
+  pj = null;
+  if (warp) for (const o of order) if (near(o)) paintTree(o, 0);
   for (const [, a] of A)
-    if (a.o > 0.3 && !still && Math.random() < a.o * d * 5 && a.x != null && sparks.length < 160) {
+    if (a.o > 0.3 && !still && Math.random() < a.o * d * 5 && a.sx != null && !a.off && sparks.length < 160) {
       const n = Math.random() * 6.28;
       sparks.push({
-        x: a.x + Math.cos(n) * a.R,
-        y: a.y + Math.sin(n) * a.R,
-        vx: (Math.random() - 0.5) * a.R * 0.5,
-        vy: -a.R * (0.4 + Math.random() * 0.5),
+        x: a.sx + Math.cos(n) * a.sR,
+        y: a.sy + Math.sin(n) * a.sR,
+        vx: (Math.random() - 0.5) * a.sR * 0.5,
+        vy: -a.sR * (0.4 + Math.random() * 0.5),
         l: 1,
-        r: a.R * 0.07,
+        r: a.sR * 0.07,
         o: a.o,
         f: 0,
       });
@@ -1161,8 +1379,8 @@ function burnFrame(d) {
       continue;
     }
     if (p.f) {
-      const ty = p.ty;
-      p.vx += ((mid(ty) - p.x) * 7 - p.vx * 2.4) * d;
+      const [tx, ty] = land(p.ty);
+      p.vx += ((tx - p.x) * 7 - p.vx * 2.4) * d;
       p.vy += ((ty - p.y) * 7 - p.vy * 2.4) * d;
     }
     p.x += p.vx * d;
@@ -1175,9 +1393,21 @@ function burnFrame(d) {
   gl.useProgram(B);
   gl.uniform1f(u(B, 't'), T + adv * 0.5);
   gl.uniform2f(u(B, 'r'), cv.width, cv.height);
-  gl.uniform1f(u(B, 'hz'), hz * R);
-  gl.uniform1f(u(B, 'mx'), (W / 2) * R);
-  gl.uniform1f(u(B, 'E'), (fl + surge) * (0.88 + 0.3 * breath()));
+  const g = eye.uniforms,
+    LK = S.look === 'water' ? 1 : S.look === 'wire' ? 2 : 0,
+    // The glow where the river meets the horizon, ahead or behind.
+    on1 = eye.see(0, 1e6),
+    on2 = on1 || eye.see(0, -1e6);
+  gl.uniform1f(u(B, 'hz'), (warp ? eye.horizon : hz) * R);
+  gl.uniform1f(u(B, 'h0'), hz * R);
+  gl.uniform1f(u(B, 'f'), g.f * R);
+  gl.uniform4f(u(B, 'o'), g.X, g.Z, g.up, 0);
+  gl.uniform4f(u(B, 'a'), g.st, g.ct, g.sp, g.cp);
+  gl.uniform1f(u(B, 'pan'), eye.turn);
+  gl.uniform1f(u(B, 'lk'), LK);
+  gl.uniform3fv(u(B, 'cN'), TH.flame[2]);
+  gl.uniform1f(u(B, 'mx'), (on2 ? Math.max(-9e3, Math.min(9e3, on2[0])) : 9e3) * R);
+  gl.uniform1f(u(B, 'E'), (fl + surge) * (0.88 + 0.3 * breath()) * (on1 ? 1 : 0.6));
   gl.uniform1f(u(B, 'lt'), +TH.light);
   for (const [n, c] of [
     ['cT', 'top'],
@@ -1208,6 +1438,8 @@ function burnFrame(d) {
     gl.uniform1f(u(P, 't'), T);
     gl.uniform1f(u(P, 'wave'), wave);
     gl.uniform1f(u(P, 'lt'), +TH.light);
+    gl.uniform1f(u(P, 'lk'), LK);
+    gl.uniform3fv(u(P, 'gd'), TH.ground);
     gl.uniform3fv(u(P, 'rf'), TH.flame.flat());
     gl.uniform3fv(u(P, 'rm'), TH.mid.flat());
     gl.uniform3fv(u(P, 'rl'), TH.late.flat());
@@ -1240,7 +1472,10 @@ function burnFrame(d) {
   gl.blendFunc(gl.ONE, gl.ONE);
   gl.useProgram(C);
   gl.bindTexture(gl.TEXTURE_2D, fb[0].t);
-  gl.uniform1f(u(C, 'm'), TH.light ? 0 : 0.31 + 0.12 * breath() + surge * 0.3);
+  gl.uniform1f(
+    u(C, 'm'),
+    TH.light ? 0 : (0.31 + 0.12 * breath() + surge * 0.3) * (LK === 1 ? 0.4 : LK ? 0.8 : 1),
+  );
   quad(C);
   place();
   placeBack();
@@ -1254,18 +1489,24 @@ function place() {
   for (const b of $('loops').children) {
     const a = A.get(+b.dataset.id);
     if (!a || a.x == null) continue;
-    const r = Math.max(22, a.R * cam.s * 1.08),
-      x = a.x * cam.s + cam.x,
-      y = a.y * cam.s + cam.y;
+    if (a.off || a.sx == null) {
+      b.style.visibility = 'hidden';
+      continue;
+    }
+    const r = Math.max(22, a.sR * cam.s * 1.08),
+      x = a.sx * cam.s + cam.x,
+      y = a.sy * cam.s + cam.y;
+    b.style.zIndex = a.t ? Math.round(900 / (a.t.d + 1)) : '';
     b.style.width = b.style.height = r * 2 + 'px';
     b.style.transform = `translate(${x - r}px,${y - r}px)`;
     const s = b.firstChild,
       sd = !up && !focus && a.i - adv > 1.5;
-    if (b.classList.contains('sd') !== sd) {
-      b.classList.toggle('sd', sd);
-      b.classList.toggle('lf', sd && a.n % 2 === 1);
-    }
-    b.style.visibility = y - r > H || y + r < 0 || (!up && !focus && a.i - adv > 4.7) ? 'hidden' : 'visible';
+    b.classList.toggle('sd', sd);
+    b.classList.toggle('lf', sd && (a.t ? a.sx < a.sE[0] && x - r > 84 : a.n % 2 === 1));
+    b.style.visibility =
+      y - r > H || y + r < 0 || x - r > W || x + r < 0 || (!up && !focus && a.i - adv > 4.7)
+        ? 'hidden'
+        : 'visible';
     s.style.opacity = !up && !focus ? Math.max(0, Math.min(1, (4.6 - (a.i - adv)) * 2.5)) : 1;
     s.style.maxWidth = sd
       ? Math.min(150, Math.max(60, (b.classList.contains('lf') ? x - r : W - x - r) - 14)) + 'px'
@@ -1295,7 +1536,7 @@ function strip() {
   $('calo').setAttribute('aria-label', $('calo').title);
   $('calo').style.setProperty('--b', Math.min(1, busy() / 480));
   $('stage').classList.toggle('up', up && !focus);
-  enUI(!up && !focus && Math.abs(adv) > 0.6 ? 'To now' : '');
+  enUI(wayBack());
   sesUI();
 }
 function daily(o) {
@@ -1390,6 +1631,7 @@ function hold(b, o) {
       if (a) a.hold = 0;
     };
   b.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
     fired = false;
     if (!leaf || e.button || pts.size > 1) return;
     stopHold = end;
@@ -1660,29 +1902,42 @@ const fuelRide = (y) => {
 };
 function placeBack() {
   const box = $('back2'),
-    on = !up && !focus && vw < 0.3 && adv < -0.02;
+    on = !up && !focus && vw < 0.3 && (adv < -0.02 || Math.abs(eye.turn) > 1);
   box.style.visibility = on ? 'visible' : 'hidden';
   if (!on) return;
+  const bk = warp && behind();
   for (const p of PD) {
     const y = rideAt(p.i - adv),
-      q = (y - hz0()) / (SL[0] * H - hz0());
+      q = (y - hz0()) / (SL[0] * H - hz0()),
+      hide = q < 0.3 || y > H || Math.abs(eye.turn) > 0.5;
     p.el.style.opacity = Math.max(0, Math.min(1, (q - 0.3) * 5));
-    p.el.style.display = q < 0.3 || y > H ? 'none' : 'block';
-    p.el.style.transform = `translateY(${y}px)`;
+    p.el.style.display = hide ? 'none' : 'block';
+    if (!hide) p.el.style.transform = `translateY(${land(y)[1]}px)`;
   }
   for (const p of PR) {
     const y = rideAt(p.i - adv),
-      q = (y - hz0()) / (SL[0] * H - hz0());
-    if (q < 0.22 || y > H + 30) {
+      q = (y - hz0()) / (SL[0] * H - hz0()),
+      far = warp && y > Y1(),
+      g = far && behindAt(p, bk),
+      at = far
+        ? eye.see(g.x, -g.y)
+        : adv < 0 && q > 0.22 && y < H + 30
+          ? (warp ? carry : (a, b) => [a, b])(mid(y) + p.g * (rw(y) + U * 0.1 * q), y)
+          : null,
+      show = far ? at && Math.min(1, (6.5 - at[2]) * 0.8) : Math.min(1, (q - 0.22) * 6);
+    if (!at || show <= 0 || at[0] < 0 || at[0] > W || at[1] < 0 || at[1] > H + 30) {
       p.el.style.display = 'none';
       continue;
     }
+    // Names go on the outside of the river, whichever way you face.
+    const mx = far ? eye.see(bk.x(g.y), -g.y)?.[0] : land(y)[0],
+      rt = mx == null ? p.g > 0 : at[0] >= mx,
+      x = at[0] + (rt ? 14 : -14);
     p.el.style.display = 'block';
-    p.el.style.opacity = Math.min(1, (q - 0.22) * 6);
-    const x = mid(y) + p.g * (rw(y) + U * 0.1 * q + 14);
-    p.el.style.textAlign = p.g > 0 ? 'left' : 'right';
-    p.el.style.transform = `translate(${x}px,${y}px) translate(${p.g > 0 ? 0 : -100}%,-50%)`;
-    p.el.style.maxWidth = Math.max(70, Math.min(150, (p.g > 0 ? W - x : x) - 12)) + 'px';
+    p.el.style.opacity = show;
+    p.el.style.textAlign = rt ? 'left' : 'right';
+    p.el.style.transform = `translate(${x}px,${at[1]}px) translate(${rt ? 0 : -100}%,-50%)`;
+    p.el.style.maxWidth = Math.max(70, Math.min(150, (rt ? W - x : x) - 12)) + 'px';
   }
 }
 let seenR = '';
@@ -1924,15 +2179,18 @@ function tip() {
             ? 'sky'
             : !S.tips.drag && (r.length > limit() || PB < 0)
               ? 'drag'
-              : !S.tips.rise && r.length >= 8
-                ? 'rise'
-                : null;
+              : !S.tips.look
+                ? 'look'
+                : !S.tips.rise && r.length >= 8
+                  ? 'rise'
+                  : null;
   $('hint').hidden = !tipNow;
   if (tipNow)
     $('htxt').textContent = {
       hold: 'Press and hold a single flame to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
       sky: 'Those are your ideas. Tap a constellation for its name, or hold it to fly in.',
+      look: 'Drag sideways to look around. Drag the sky to look up or down.',
       rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
     }[tipNow];
@@ -1986,12 +2244,27 @@ stg.addEventListener(
     glide = false;
     if (pts.size === 2) {
       const [a, b] = [...pts.values()];
-      drag = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+      drag = {
+        pinch: Math.hypot(a[0] - b[0], a[1] - b[1]),
+        x: (a[0] + b[0]) / 2,
+        y: (a[1] + b[1]) / 2,
+      };
+      drag.y0 = drag.y;
+      drag.x0 = drag.x;
       stopHold?.();
     } else if (!focus && !S.ses) {
       av = 0;
       toNow = false;
-      drag = { y: e.clientY, t: e.timeStamp, y0: e.clientY };
+      const top = stg.getBoundingClientRect().top;
+      drag = {
+        x: e.clientX,
+        y: e.clientY,
+        t: e.timeStamp,
+        x0: e.clientX,
+        y0: e.clientY,
+        // From the sky, or with the right button or Shift, a drag looks every way.
+        free: e.button === 2 || e.shiftKey || e.clientY - top < Math.max(eye.horizon + 6, H * 0.2),
+      };
     }
   },
   true,
@@ -2003,7 +2276,23 @@ addEventListener('pointermove', (e) => {
   if (drag.pinch) {
     if (pts.size < 2) return;
     const [a, b] = [...pts.values()],
-      k = Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.pinch;
+      k = Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.pinch,
+      x = (a[0] + b[0]) / 2,
+      y = (a[1] + b[1]) / 2;
+    // Two fingers moving together look around. Two moving apart or closer rise or dive.
+    if (
+      !up &&
+      !focus &&
+      !S.ses &&
+      (drag.orb || (Math.hypot(x - drag.x0, y - drag.y0) > 16 && Math.abs(k - 1) < 0.14))
+    ) {
+      drag.orb = moved = true;
+      turnBy((-(x - drag.x) / eye.f) * 1.5, (-(y - drag.y) / eye.f) * 1.2);
+      drag.x = x;
+      drag.y = y;
+      return;
+    }
+    [drag.x, drag.y] = [x, y];
     if (k < 0.78 || k > 1.28) {
       moved = true;
       drag = null;
@@ -2016,11 +2305,30 @@ addEventListener('pointermove', (e) => {
     }
     return;
   }
-  if (!moved && Math.abs(e.clientY - drag.y0) > 7) {
+  const ax = Math.abs(e.clientX - drag.x0),
+    ay = Math.abs(e.clientY - drag.y0);
+  if (!moved && (ay > 7 || (!up && ax > 7))) {
     moved = true;
     stopHold?.();
   }
+  // Sideways turns you. Up and down on the river travels. A drag that starts one
+  // way has to go a good bit the other way before it does both.
   if (moved && !up) {
+    if (drag.free) {
+      turnBy((-(e.clientX - drag.x) / eye.f) * 1.5, (-(e.clientY - drag.y) / eye.f) * 1.2);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      return;
+    }
+    if (!drag.h && ax > (drag.v ? 34 : 7)) drag.h = drag.v || ax >= ay;
+    if (!drag.v && ay > (drag.h ? 34 : 7)) drag.v = true;
+    if (drag.h) turnBy((-(e.clientX - drag.x) / eye.f) * 1.5, 0);
+    drag.x = e.clientX;
+    if (!drag.v) {
+      drag.y = e.clientY;
+      drag.t = e.timeStamp;
+      return;
+    }
     learn('drag');
     const dt = Math.max(1, e.timeStamp - drag.t),
       k = (e.clientY - drag.y) / (H * 0.2);
@@ -2062,6 +2370,8 @@ stg.addEventListener(
   (e) => {
     if (focus || S.ses || sky.on || (up && lens)) return;
     if (!up) {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return turnBy(e.deltaX / eye.f, 0);
+      if (e.shiftKey) return turnBy(0, e.deltaY / eye.f);
       toNow = false;
       av = 0;
       adv = Math.max(PB, Math.min(lastPlace(), adv - e.deltaY / (H * 0.3)));
@@ -2074,6 +2384,9 @@ stg.addEventListener(
   },
   { passive: true },
 );
+stg.addEventListener('contextmenu', (e) => {
+  if (!up && !focus && !sky.on && !e.target.closest('input,a,img')) e.preventDefault();
+});
 addEventListener('keydown', (e) => {
   if (
     focus ||
@@ -2081,10 +2394,13 @@ addEventListener('keydown', (e) => {
     sky.on ||
     S.ses ||
     document.querySelector('dialog[open]') ||
-    !/^Arrow(Up|Down)$/.test(e.key)
+    !/^Arrow(Up|Down|Left|Right)$/.test(e.key) ||
+    /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)
   )
     return;
   e.preventDefault();
+  if (/Left|Right/.test(e.key)) return turnBy(e.key === 'ArrowLeft' ? -0.14 : 0.14, 0);
+  if (e.shiftKey) return turnBy(0, e.key === 'ArrowUp' ? -0.1 : 0.1);
   toNow = false;
   av = 0;
   const fwd = e.key === 'ArrowUp',
@@ -2122,7 +2438,7 @@ addEventListener('keydown', (e) => {
       t: () => {
         rise(false);
         focus = null;
-        toNow = true;
+        toNow = look.home = true;
         av = 0;
         render();
       },
@@ -3479,6 +3795,32 @@ $('abfresh').onclick = () => {
   $('toast').hidden = true;
   ab.close();
 };
+// Each look keeps its own colors, so trying one never loses what you had.
+const LOOKS = [
+  ['fire', 'Fire', 'Ember night'],
+  ['water', 'Water', 'Clear river'],
+  ['wire', 'Wireframe', 'Neon grid'],
+];
+function lookUI() {
+  $('lks').replaceChildren(
+    ...LOOKS.map(([k, n, colors]) => {
+      const b = document.createElement('button');
+      b.textContent = n;
+      b.setAttribute('aria-pressed', (S.look || 'fire') === k);
+      b.onclick = () => {
+        const was = S.look || 'fire';
+        if (was === k) return;
+        const [, bg, flame, late] = THEMES.find((t) => t[0] === colors);
+        S.looks = { ...S.looks, [was]: S.theme || { ...DEFAULT } };
+        S.look = k;
+        setTheme(S.looks[k] || { bg, flame, late });
+        lookUI();
+        themeUI();
+      };
+      return b;
+    }),
+  );
+}
 function sceneUI() {
   $('scn').replaceChildren(
     ...SCENES.map((n) => {
@@ -3510,11 +3852,12 @@ $('about').onclick = () => {
   about();
 };
 $('en').onclick = () => {
-  if (enText === 'To now') {
-    toNow = true;
+  if (enText === 'To now' || enText === 'Face ahead') {
+    look.home = true;
+    toNow = enText === 'To now';
     av = 0;
     if (still) {
-      adv = 0;
+      if (toNow) adv = 0;
       frame(0.016);
     }
   } else if (enText === 'To today') {
@@ -3880,6 +4223,7 @@ $('set').onclick = () => {
   $('impr').replaceChildren();
   $('xmsg').textContent = '';
   startUI();
+  lookUI();
   sceneUI();
   calList();
   ds.showModal();
@@ -4084,6 +4428,7 @@ function size() {
   H = $('stage').clientHeight || 700;
   U = Math.min(W, H * 0.72);
   hz = hz0();
+  eye.size(W, H, hz0());
   sky.size(W, H, hz0());
   if (S) past();
   const r = Math.min(1.75, devicePixelRatio || 1);
@@ -4112,7 +4457,8 @@ const api = {
   gist,
   embed,
   canEmbed: () => prepared('embed'),
-  mid,
+  eye,
+  land,
   impact() {
     surge = Math.min(0.8, surge + 0.35);
     if (!still) wave = 3.2;

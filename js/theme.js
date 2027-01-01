@@ -4,6 +4,8 @@ export const THEMES = [
   ['Violet ember', '#0d0710', '#ff6b14', '#a64dff'],
   ['Aurora', '#06120f', '#22c98a', '#ff7ab8'],
   ['Deep water', '#06101c', '#2f8fff', '#ff9a3c'],
+  ['Clear river', '#04131a', '#22a7c9', '#ff6b9a'],
+  ['Neon grid', '#03060f', '#14d8ff', '#ff3fb4'],
   ['Rose dusk', '#170812', '#ff4f8b', '#5fd0ff'],
   ['Moonlight', '#101114', '#b9c2d6', '#ff8a4c'],
   ['Daylight', '#fbf6ec', '#f0641e', '#2f62d9'],

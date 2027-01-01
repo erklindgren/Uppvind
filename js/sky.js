@@ -1,6 +1,8 @@
 // The idea sky: constellations above the horizon, and the endless board you fly into.
 import { getMedia, putMedia } from './store.js';
-import { drawScene } from './scenery.js';
+import { skySpot } from './camera.js';
+import { makeDepth } from './depth.js';
+import { drawScene, tallest } from './scenery.js';
 import { makeFx } from './skyfx.js';
 import { BOARD, INNER, glow, lines, nameFor, patch, place, radius, readIdea, spot } from './stars.js';
 
@@ -19,13 +21,15 @@ export function makeSky(api) {
   const cv = $('sky'),
     c = cv.getContext('2d'),
     box = $('skyb'),
-    cam = { x: 0, y: 0, s: 1 },
+    // Always measured inside star f, or the open sky when f is null. See depth.js.
+    cam = { f: null, x: 0, y: 0, s: 1 },
+    drift = { x: 0, y: 0, f: null, cx: 0, cy: 0 },
     ride = new Map(),
     pool = new Map(),
     pics = new Map();
   let on = false, // is the board open
     e = 0, // 0 in the ride, 1 on the board
-    to = null, // where the camera is flying
+    to = null, // where the camera is flying: { at, time, p }
     at = null, // { g } or { s }: what we flew into
     sel = null, // { g } or { s }: what is picked
     joining = null, // a star waiting for its other end
@@ -34,7 +38,8 @@ export function makeSky(api) {
     T = 0,
     W = 390,
     H = 700,
-    hz = 200,
+    hz = 200, // the horizon as you see it now
+    base = 200, // and looking straight ahead
     scene = null,
     sceneKey = '',
     byId = new Map(),
@@ -61,6 +66,20 @@ export function makeSky(api) {
         inside.get(s.p).push(s);
       } else if (s.g != null) groups.get(s.g)?.push(s);
     }
+    // Every constellation has its own place in the sky, and keeps it.
+    const held = new Set();
+    for (const g of k.g) {
+      if (held.has(g.sk)) g.sk = null;
+      if (g.sk != null) held.add(g.sk);
+    }
+    const now = Date.now(),
+      homeless = k.g.filter((g) => g.sk == null).sort((a, b) => glow(b.seen, now) - glow(a.seen, now));
+    for (const g of homeless) {
+      let i = 0;
+      while (held.has(i)) i++;
+      held.add((g.sk = i));
+    }
+    if (homeless.length) setTimeout(api.stash);
     loops = new Map();
     gloops = new Map();
     api.walk(api.S().t, (o) => {
@@ -77,6 +96,10 @@ export function makeSky(api) {
         }
     });
     if (at && !(at.g ? groups.has(at.g) : star(at.s))) at = null;
+    if (cam.f != null && !star(cam.f)) {
+      to = null;
+      Object.assign(cam, view(at));
+    }
     if (sel && !(sel.g ? groups.has(sel.g) : star(sel.s))) pick(null);
     ui();
   }
@@ -114,15 +137,14 @@ export function makeSky(api) {
 
   /* ---------- where things are ---------- */
   const group = (id) => sky().g.find((g) => g.id === id);
-  // A root star's place in the whole sky.
+  // A star's place inside whatever holds it: another star, or the whole sky.
   const world = (s) => {
-    if (s.p != null) {
-      const p = world(star(s.p));
-      return { x: p.x + s.x * INNER * p.k, y: p.y + s.y * INNER * p.k, k: p.k * INNER };
-    }
-    const g = s.g != null ? group(s.g) : null;
-    return { x: (g ? g.x : 0) + s.x, y: (g ? g.y : 0) + s.y, k: 1 };
+    const g = s.p == null && s.g != null ? group(s.g) : null;
+    return { x: (g ? g.x : 0) + s.x, y: (g ? g.y : 0) + s.y };
   };
+  const D = makeDepth(star, world);
+  // The view measured in the open sky, whatever star you're in.
+  const wide = () => D.within(cam, null);
   const midY = () => H * 0.47;
   // The scale at which something just fits, wide or tall.
   const snug = (m) => Math.min((W - 24) / (2 * m.hw), (H * 0.66) / (2 * m.hh));
@@ -132,12 +154,13 @@ export function makeSky(api) {
       const pts = sky()
         .s.filter((s) => s.p == null)
         .map(world);
-      if (!pts.length) return { x: 0, y: 0, s: 1 };
+      if (!pts.length) return { f: null, x: 0, y: 0, s: 1 };
       const xs = pts.map((p) => p.x),
         ys = pts.map((p) => p.y),
         w = Math.max(...xs) - Math.min(...xs) + 260,
         h = Math.max(...ys) - Math.min(...ys) + 260;
       return {
+        f: null,
         x: (Math.max(...xs) + Math.min(...xs)) / 2,
         y: (Math.max(...ys) + Math.min(...ys)) / 2,
         s: Math.min(1.1, W / w, (H * 0.68) / h),
@@ -146,13 +169,10 @@ export function makeSky(api) {
     if (t.g) {
       const g = group(t.g),
         m = middle(t.g, true);
-      return { x: g.x + m.x, y: g.y + m.y, s: Math.min(1.5, snug(m)) };
+      return { f: null, x: g.x + m.x, y: g.y + m.y, s: Math.min(1.5, snug(m)) };
     }
-    const s = star(t.s),
-      p = world(s),
-      a = reach([{ x: 0, y: 0 }, ...kids(s.id)]),
-      u = INNER * p.k;
-    return { x: p.x + a.x * u, y: p.y + a.y * u, s: Math.min(snug(a), room() / 300) / u };
+    const a = reach([{ x: 0, y: 0 }, ...kids(t.s)]);
+    return { f: t.s, x: a.x, y: a.y, s: Math.min(snug(a), room() / 300) };
   }
   // The middle and reach of a constellation, which may not be where it started.
   const middle = (gid, every) => reach(every ? everything(gid) : members(gid));
@@ -168,40 +188,31 @@ export function makeSky(api) {
       hh = Math.max(80, (y1 - y0) / 2 + 66);
     return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, hw, hh, r: Math.max(hw, hh) };
   }
-  // Recent attention earns the middle of the sky. The rest take turns at the edges.
+  // Where each constellation is in the ride. Places never change. Recent attention
+  // and open loops only make one brighter.
   function slots() {
     const now = Date.now(),
-      a = sky()
-        .g.filter((g) => members(g.id).length)
-        .map((g) => [g, glow(g.seen, now) + (tallyOf(g.id).burn ? 0.35 : 0)])
-        .sort((p, q) => q[1] - p[1])
-        .map((p) => p[0]),
-      top = Math.min(94, hz * 0.42),
-      y = (top + hz * 0.8) / 2,
-      tall = hz * 0.8 - top,
-      out = new Map(),
-      put = (g, x, dy, size, alpha) => {
-        const m = middle(g.id);
-        out.set(g.id, { x: W * x, y: y + tall * dy, s: size / (2 * m.r), a: alpha, size, mx: m.x, my: m.y });
-      };
-    if (a[0]) put(a[0], 0.5, 0, Math.min(W * 0.36, tall * 1.5), 1);
-    if (a[1]) put(a[1], 0.17, 0.1, Math.min(W * 0.24, tall * 0.95), 0.85);
-    if (a[2]) put(a[2], 0.84, 0.02, Math.min(W * 0.24, tall * 0.95), 0.8);
-    const rest = a.slice(3),
-      edge = [
-        [0.325, -0.38],
-        [0.69, 0.38],
-        [0.675, -0.42],
-      ],
-      n = Math.ceil(rest.length / edge.length);
-    if (n) {
-      const turn = Math.floor(T / 26) % n;
-      rest
-        .slice(turn * edge.length, (turn + 1) * edge.length)
-        .forEach((g, i) => put(g, ...edge[i], Math.min(44, tall * 0.5), 0.42));
+      out = new Map();
+    for (const g of sky().g) {
+      if (!members(g.id).length) continue;
+      const q = skySpot(g.sk ?? 0),
+        v = api.eye.dir(q.az, q.al),
+        m = middle(g.id),
+        size = Math.max(44, q.big * api.eye.uniforms.f);
+      out.set(g.id, {
+        x: v ? v[0] : -9 * W,
+        y: v ? v[1] : base * 0.5,
+        s: size / (2 * m.r),
+        a: v ? Math.min(1, 0.55 + 0.45 * glow(g.seen, now) + (tallyOf(g.id).burn ? 0.35 : 0)) : 0,
+        size,
+        mx: m.x,
+        my: m.y,
+      });
     }
     return out;
   }
+  const looseSpot = (s) =>
+    api.eye.dir((((s.id * 0.618) % 1) - 0.5) * 1.3, 0.07 + 0.2 * ((s.id * 0.37) % 1)) || [-9 * W, base * 0.5];
 
   /* ---------- drawing ---------- */
   const spr = new Map();
@@ -232,7 +243,7 @@ export function makeSky(api) {
     const r = Math.min(2, devicePixelRatio || 1);
     W = w;
     H = h;
-    hz = horizon;
+    hz = base = horizon;
     cv.width = W * r;
     cv.height = H * r;
     c.setTransform(r, 0, 0, r, 0, 0);
@@ -240,17 +251,45 @@ export function makeSky(api) {
   }
   function scenery() {
     const TH = api.TH(),
+      wire = api.S().look === 'wire',
       kind = api.S().scene || 'Mountains',
-      key = [kind, W, hz, TH.css['--bg'], TH.css['--b1']].join();
+      tall = tallest(base),
+      round = Math.round(api.eye.uniforms.f * Math.PI * 2),
+      key = [kind, W, base, round, wire, TH.css['--bg'], TH.css['--b1'], TH.css['--b2']].join();
     if (key === sceneKey) return;
     sceneKey = key;
-    const r = Math.min(2, devicePixelRatio || 1);
+    const r = Math.min(2, devicePixelRatio || 1, 8000 / round),
+      up = Math.ceil(tall * 1.3 + 4);
     scene = el('canvas');
-    scene.width = W * r;
-    scene.height = (hz + 4) * r;
+    scene.width = round * r;
+    scene.height = (up + 4) * r;
+    Object.assign(scene, { r: scene.width / round, round, up, tall: up + 4 });
     const x = scene.getContext('2d');
-    x.scale(r, r);
-    drawScene(x, kind, W, hz, TH);
+    x.scale(scene.r, scene.r);
+    drawScene(x, kind, round, W, up, tall, TH, wire);
+  }
+  // The part of the horizon in front of you, in narrow strips so it bends true.
+  function horizon(y) {
+    if (y - scene.up > H || y < 0) return;
+    const { r, round, up, tall } = scene,
+      n = Math.ceil(W / 10),
+      px = (x) => round / 2 + (api.eye.az(x) / (Math.PI * 2)) * round;
+    for (let i = 0; i < n; i++) {
+      const a = px((i * W) / n),
+        w = px(((i + 1) * W) / n) - a,
+        from = ((a % round) + round) % round;
+      c.drawImage(
+        scene,
+        from * r,
+        0,
+        Math.min(w + 0.5, round - from) * r,
+        tall * r,
+        (i * W) / n,
+        y - up,
+        W / n + 0.5,
+        tall,
+      );
+    }
   }
 
   // alpha is how much of the ride is showing: 0 from above or inside a loop.
@@ -258,6 +297,7 @@ export function makeSky(api) {
     const still = api.still(),
       TH = api.TH();
     T += d;
+    hz = api.eye.horizon;
     const want = on ? 1 : 0;
     e = still ? want : Math.abs(want - e) < 0.003 ? want : e + (want - e) * Math.min(1, d * 5);
     const k = e * e * (3 - 2 * e);
@@ -265,13 +305,15 @@ export function makeSky(api) {
     cv.style.visibility = box.style.visibility = alpha > 0.02 || k > 0 ? 'visible' : 'hidden';
     if (alpha <= 0.02 && !k && !fx.busy) return;
     if (to) {
-      const f = still ? 1 : Math.min(1, d * 5);
-      cam.s *= Math.pow(to.s / cam.s, f);
-      cam.x = lerp(cam.x, to.x, Math.min(1, f * 1.35));
-      cam.y = lerp(cam.y, to.y, Math.min(1, f * 1.35));
-      if (Math.abs(Math.log(to.s / cam.s)) < 0.004 && Math.hypot(to.x - cam.x, to.y - cam.y) * cam.s < 0.5)
-        to = null;
+      to.p = still ? 1 : Math.min(1, to.p + d / to.time);
+      Object.assign(cam, to.at(to.p));
+      if (to.p >= 1) to = null;
     }
+    if (drift.f === cam.f) {
+      drift.x += Math.max(-W, Math.min(W, (cam.x - drift.cx) * cam.s));
+      drift.y += Math.max(-H, Math.min(H, (cam.y - drift.cy) * cam.s));
+    }
+    [drift.f, drift.cx, drift.cy] = [cam.f, cam.x, cam.y];
     if (k > 0) {
       const g = c.createLinearGradient(0, 0, 0, H);
       g.addColorStop(0, rgb(TH.top));
@@ -285,8 +327,8 @@ export function makeSky(api) {
     if (k > 0) {
       c.fillStyle = rgb(ink);
       for (const [x, y, r, ph] of DUST) {
-        const sx = (((x * W - cam.x * cam.s * 0.03 * r) % W) + W) % W,
-          sy = (((y * H - cam.y * cam.s * 0.03 * r) % H) + H) % H;
+        const sx = (((x * W - drift.x * 0.03 * r) % W) + W) % W,
+          sy = (((y * H - drift.y * 0.03 * r) % H) + H) % H;
         c.globalAlpha = k * (0.22 + 0.16 * Math.sin(T * 0.8 + ph)) * r;
         c.fillRect(sx, sy, r, r);
       }
@@ -297,33 +339,31 @@ export function makeSky(api) {
       const t = sl.get(g.id) || null;
       let r = ride.get(g.id);
       if (!r)
-        ride.set(g.id, (r = { ...(t || { x: W / 2, y: hz * 0.5, s: 0.2, size: 40, mx: 0, my: 0 }), a: 0 }));
+        ride.set(g.id, (r = { ...(t || { x: W / 2, y: base * 0.5, s: 0.2, size: 40, mx: 0, my: 0 }), a: 0 }));
       const f = still ? 1 : Math.min(1, d * 1.6);
       if (t) {
         if (r.a < 0.03) Object.assign(r, t, { a: r.a });
-        for (const q of ['x', 'y', 's', 'size', 'mx', 'my']) r[q] = lerp(r[q], t[q], f);
+        [r.x, r.y, r.size] = [t.x, t.y, t.size];
+        for (const q of ['s', 'mx', 'my']) r[q] = lerp(r[q], t[q], f);
       }
-      r.a = lerp(r.a, t ? t.a : 0, f);
+      r.a = t && !t.a ? 0 : lerp(r.a, t ? t.a : 0, f);
     }
     nodes = [];
     const mid = midY();
-    const view = (s, g) => {
+    // Draw from the star you're in, or a few levels out so its neighbors show too.
+    let v = cam;
+    if (k < 1) v = wide();
+    else for (let i = 0; i < 3 && v.f != null; i++) v = D.outer(v);
+    const spotOf = (s, g) => {
       const bx = (g ? g.x : 0) + s.x,
         by = (g ? g.y : 0) + s.y,
-        b = [(bx - cam.x) * cam.s + W / 2, (by - cam.y) * cam.s + mid, cam.s];
+        b = [(bx - v.x) * v.s + W / 2, (by - v.y) * v.s + mid, v.s];
       if (k === 1) return [...b, 1];
-      if (!g)
-        return [
-          ((s.id * 0.618) % 1) * W * 0.9 + W * 0.05,
-          (0.45 + 0.3 * ((s.id * 0.37) % 1)) * hz,
-          0.2,
-          0.55,
-        ].map((v, i) => (i < 3 ? lerp(v, b[i], k) : lerp(v, 1, k)));
+      if (!g) return [...looseSpot(s), 0.2, 0.55].map((q, i) => (i < 3 ? lerp(q, b[i], k) : lerp(q, 1, k)));
       const r = ride.get(g.id),
-        bob = still ? 0 : Math.sin(T * 0.5 + (g.id % 7)) * 1.5,
         dx = drag?.ride === g.id ? drag.dx : 0,
         dy = drag?.ride === g.id ? drag.dy : 0,
-        a = [r.x + (s.x - r.mx) * r.s + dx, r.y + (s.y - r.my) * r.s + bob + dy, r.s];
+        a = [r.x + (s.x - r.mx) * r.s + dx, r.y + (s.y - r.my) * r.s + dy, r.s];
       return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), a[2] * Math.pow(b[2] / a[2], k), lerp(r.a, 1, k)];
     };
     const walk = (s, x, y, sc, a, depth) => {
@@ -337,10 +377,13 @@ export function makeSky(api) {
       for (const q of ks) walk(q, x + q.x * INNER * sc, y + q.y * INNER * sc, sc * INNER, a, depth + 1);
     };
     const fade = lerp(alpha, 1, k);
-    for (const g of sky().g)
-      if (k > 0 || ride.get(g.id).a > 0.02)
-        for (const s of k > 0 ? everything(g.id) : members(g.id)) walk(s, ...view(s, g), 0);
-    for (const s of sky().s) if (s.p == null && s.g == null) walk(s, ...view(s, null), 0);
+    if (v.f != null) walk(star(v.f), W / 2 - v.x * v.s, mid - v.y * v.s, v.s / INNER, 1, 1);
+    else {
+      for (const g of sky().g)
+        if (k > 0 || ride.get(g.id).a > 0.02)
+          for (const s of k > 0 ? everything(g.id) : members(g.id)) walk(s, ...spotOf(s, g), 0);
+      for (const s of sky().s) if (s.p == null && s.g == null) walk(s, ...spotOf(s, null), 0);
+    }
     const pos = new Map(nodes.map((n) => [n.s.id, n]));
     // Lines first.
     const line = (a, b, mine, w = 1) => {
@@ -420,7 +463,7 @@ export function makeSky(api) {
         ),
         grow = Math.min(2.1, 0.62 + Math.sqrt(n.sc) * 0.85),
         tw = still ? 1 : 0.9 + 0.1 * Math.sin(T * (st === 'burn' ? 4.2 : 1.1) + n.s.id),
-        r = (5.5 + warm * 5 + (st !== 'idea' ? 3 : 0)) * grow * Math.pow(0.82, n.depth) * tw;
+        r = (5.5 + warm * 5 + (st !== 'idea' ? 3 : 0)) * grow * Math.pow(0.82, Math.min(3, n.depth)) * tw;
       c.globalAlpha = fade * n.a * (0.72 + 0.28 * warm);
       c.drawImage(sprite(col), n.x - r * 2, n.y - r * 2, r * 4, r * 4);
       // A crisp point in the glow keeps it a star and not a smudge.
@@ -443,12 +486,12 @@ export function makeSky(api) {
     scenery();
     if (scene && alpha > 0.02 && k < 1) {
       c.globalAlpha = alpha;
-      c.drawImage(scene, 0, k * H * 0.5, W, hz + 4);
+      horizon(hz + k * H * 0.5);
       c.globalAlpha = 1;
     }
     let held2 = null;
     if (drag?.px != null) {
-      const from = on ? H * 0.45 : hz * 0.7,
+      const from = on ? H * 0.45 : Math.max(40, hz * 0.7),
         end = on ? H - 92 : hz + 36;
       held2 = { x: drag.px, y: drag.py, h: Math.max(0, Math.min(1, (drag.py - from) / (end - from))) };
     }
@@ -655,7 +698,13 @@ export function makeSky(api) {
   /* ---------- flying about ---------- */
   function fly(t) {
     at = t;
-    to = view(t);
+    const dest = view(t),
+      way = D.flight(cam, dest);
+    // Too many levels away to fly through: just arrive.
+    if (api.still() || !Number.isFinite(way.at(0.01).s + way.at(0.01).x)) {
+      Object.assign(cam, dest);
+      to = null;
+    } else to = { ...way, p: 0 };
     pick(null);
     if (t) touch(t.s ? star(t.s) : members(t.g)[0] || {});
     ui();
@@ -813,7 +862,7 @@ export function makeSky(api) {
       } else if (drag.s) {
         const s = star(drag.s),
           n = nodes.find((q) => q.s.id === drag.s),
-          u = s.p != null ? (n?.sc || cam.s) / 1 : cam.s;
+          u = n?.sc || cam.s;
         drag.fx = (drag.fx ?? s.x) + dx / u;
         drag.fy = (drag.fy ?? s.y) + dy / u;
         [s.x, s.y] = [drag.fx, drag.fy];
@@ -825,9 +874,10 @@ export function makeSky(api) {
             if (q.s.id !== s.id && q.s.k === 'idea' && !under(q.s, s.id) && Math.hypot(q.x - x, q.y - y) < 26)
               drag.over = q.s.id;
       } else {
-        const g = group(drag.g);
-        g.x += dx / cam.s;
-        g.y += dy / cam.s;
+        const g = group(drag.g),
+          u = wide().s;
+        g.x += dx / u;
+        g.y += dy / u;
       }
       $('drop').hidden = false;
       $('drop').classList.toggle('hot', river(y));
@@ -894,25 +944,36 @@ export function makeSky(api) {
   function zoom(f, x, y) {
     const wx = (x - W / 2) / cam.s + cam.x,
       wy = (y - midY()) / cam.s + cam.y;
-    cam.s = Math.max(view(null).s * 0.35, Math.min(4e4, cam.s * f));
+    // No floor to hit: getting close to a star puts you inside it. See depth.js.
+    cam.s = Math.max(
+      cam.f == null ? view(null).s * 0.35 : 0,
+      Math.min(kids(cam.f).length || cam.f == null ? 40 : 9, cam.s * f),
+    );
     cam.x = wx - (x - W / 2) / cam.s;
     cam.y = wy - (y - midY()) / cam.s;
+    Object.assign(
+      cam,
+      D.settle({ ...cam }, (id) =>
+        (id == null ? sky().s.filter((s) => s.p == null) : kids(id)).filter((s) => !BOARD.has(s.k)),
+      ),
+    );
   }
   // After zooming by hand, work out what you're looking at now.
   function settle() {
     if (!on) return;
-    if (cam.s < view(null).s * 0.55) return close();
+    if (cam.f == null && cam.s < view(null).s * 0.55) return close();
     let best = null,
       d = 1e9;
     for (const n of nodes) {
       const q = Math.hypot(n.x - W / 2, n.y - midY());
       if (n.sc > 2.4 && q < d && q < n.sc * 40) [d, best] = [q, { s: n.s.id }];
     }
+    const o = wide();
     if (!best)
       for (const g of sky().g) {
         const m = middle(g.id),
-          q = Math.hypot((g.x + m.x - cam.x) * cam.s, (g.y + m.y - cam.y) * cam.s);
-        if (m.r * cam.s > W * 0.24 && q < d && q < m.r * cam.s) [d, best] = [q, { g: g.id }];
+          q = Math.hypot((g.x + m.x - o.x) * o.s, (g.y + m.y - o.y) * o.s);
+        if (m.r * o.s > W * 0.24 && q < d && q < m.r * o.s) [d, best] = [q, { g: g.id }];
       }
     at = best;
     ui();
@@ -1200,17 +1261,17 @@ export function makeSky(api) {
         from.links = [...(from.links || []), s.id];
       } else if (at?.s) {
         const p = star(at.s),
-          w = world(p),
-          u = w.k * INNER;
+          o = D.within(cam, p.id);
         s.p = p.id;
         s.g = p.g;
-        s.x = (cam.x - w.x) / u;
-        s.y = (cam.y - w.y) / u;
+        s.x = o.x;
+        s.y = o.y;
       } else {
-        const g = at?.g ? group(at.g) : null;
+        const g = at?.g ? group(at.g) : null,
+          o = wide();
         s.g = g ? g.id : null;
-        s.x = cam.x - (g ? g.x : 0);
-        s.y = cam.y - (g ? g.y : 0);
+        s.x = o.x - (g ? g.x : 0);
+        s.y = o.y - (g ? g.y : 0);
       }
       const mates = sky().s.filter((q) => q.p === s.p && q.g === s.g),
         // A star's words hang below it, so it takes up more room than it looks.
@@ -1262,10 +1323,11 @@ export function makeSky(api) {
     }
     const n = t.s ? nodes.find((q) => q.s.id === t.s) : null,
       x = from?.px ?? n?.x ?? W / 2,
-      y = from?.py ?? n?.y ?? hz * 0.5,
-      y2 = Math.min(H * 0.8, Math.max(y + 50, hz + H * 0.24));
+      y = from?.py ?? n?.y ?? base * 0.5,
+      [x2, y1] = api.land(base + H * 0.24),
+      y2 = Math.min(H * 0.8, Math.max(y + 50, y1));
     if (on) close();
-    fx.fall(x, y, api.mid(y2), y2);
+    fx.fall(x, y, x2, y2);
     api.toRiver(l, t.s ? star(t.s).n : group(t.g).n);
   }
 
@@ -1273,7 +1335,7 @@ export function makeSky(api) {
   function remove(s) {
     if (!BOARD.has(s.k)) {
       const n = nodes.find((q) => q.s.id === s.id),
-        deep = on ? H * 0.75 : hz * 0.85;
+        deep = on ? H * 0.75 : Math.max(base * 0.4, hz * 0.85);
       fx.shoot(n ? n.x : W * (0.15 + Math.random() * 0.4), n && n.y < deep ? n.y : deep * 0.35, W, deep);
     }
     const ids = new Set(all([s]).map((q) => q.id)),

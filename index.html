@@ -159,9 +159,9 @@
             aria-hidden="true"
           >
             <path
-              d="M10 3.500l1.900 4.900 4.900 1.900-4.900 1.900L10 17.100l-1.900-4.900-4.900-1.900 4.900-1.900z"
+              d="M7.98 9.27L10.06 12.83L14.16 12.42L11.42 15.50L13.07 19.27L9.30 17.62L6.22 20.36L6.63 16.26L3.07 14.18L7.10 13.30z"
             />
-            <path d="M18.500 14.500v6M15.500 17.500h6" />
+            <path d="M14.3 9.700l6.700-6.700M11.800 6.700l3.700-3.700M17.300 12.200l3.700-3.700" />
           </svg></button
         ><button id="add">Add a loop</button
         ><button class="pill nic" id="rep" title="Repeating loops">
@@ -302,11 +302,13 @@
           </div>
         </div>
         <div class="tab" id="t-look" role="tabpanel" aria-labelledby="b-look">
+          <h3>The river</h3>
+          <div class="row" id="lks"></div>
           <h3>Colors</h3>
           <div id="ths"></div>
           <div class="cols">
             <label for="cb">Background<input type="color" id="cb" /></label
-            ><label for="cf">Flame<input type="color" id="cf" /></label
+            ><label for="cf">River<input type="color" id="cf" /></label
             ><label for="cl">Overdue<input type="color" id="cl" /></label>
           </div>
           <h3>Horizon</h3>
@@ -440,8 +442,11 @@
         </div>
         <p>
           Swedish for updraft: the rising air that lifts you and keeps a fire fed. It shows your energy as a
-          river of flame, what you've taken on as loops that draw from it, and what you might do as stars
-          above.
+          river, what you've taken on as loops that draw from it, and what you might do as stars above.
+        </p>
+        <p>
+          The river can be fire, water or a wireframe. Drag to look all the way around it. The stars stay
+          where they are, and each one can hold more, as deep as you like.
         </p>
         <button class="go" id="about">How this works</button>
         <h3>Private by design</h3>
@@ -512,9 +517,24 @@
             </dd>
           </div>
           <div>
+            <dt>Looking around</dt>
+            <dd>
+              The view moves only when you move it. Drag sideways to circle the river, and turn all the way
+              round to face what you've closed. Drag the sky up or down to look higher or from overhead. Two
+              fingers, or a right-click drag, do both at once. Face ahead brings you back.
+            </dd>
+          </div>
+          <div>
+            <dt>Fire, water or wireframe</dt>
+            <dd>
+              Choose how the river looks in Settings. Each look remembers its own colors. Everything works the
+              same in all three.
+            </dd>
+          </div>
+          <div>
             <dt>Overdue loops</dt>
             <dd>
-              Their color turns a little more each day, from the tip back, until they're rose all through
+              Their color turns a little more each day, from the tip back, until it has changed all through
               after a week. Spikes grow too, and they pull a bit harder each day, for up to a week. You can
               change the color in Settings. On a low energy day that extra pull pauses. Closing it, parking it
               or giving it a new date calms it.
@@ -525,8 +545,9 @@
             <dd>
               Ideas, before they ask anything of you. Related ones gather into constellations. Tap one for its
               name, or hold it to fly in, then keep zooming: every star can hold more stars, notes, photos,
-              sketches and links. Drag a star or a whole constellation down to the river to make it a loop.
-              Its star burns while the loop is open and turns gold when you close it.
+              sketches and links, with no last level. Each constellation keeps its place, so you can learn
+              where things are. Turn or look up to find more. Drag a star or a whole constellation down to the
+              river to make it a loop. Its star burns while the loop is open and turns gold when you close it.
             </dd>
           </div>
           <div>
@@ -552,7 +573,7 @@
             <dd>
               N adds a loop, I adds an idea, S opens the sky, / finds anything, L opens the list, M the month
               and T returns to today. With a loop selected, C closes it and P parks it. The up and down arrows
-              travel the river.
+              travel the river. Left and right turn you, and Shift with up or down tilts the view.
             </dd>
           </div>
         </dl>
