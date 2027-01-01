@@ -1,0 +1,45 @@
+// A small private database in the visitor's own browser (IndexedDB).
+// Falls back to localStorage where IndexedDB is blocked.
+let opening;
+const open = () =>
+  (opening ??= new Promise((ok, no) => {
+    const r = indexedDB.open('uppvind', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+    r.onblocked = () => no(new Error('blocked'));
+  }));
+
+async function run(mode, fn) {
+  const db = await open();
+  return new Promise((ok, no) => {
+    const tx = db.transaction('kv', mode);
+    const req = fn(tx.objectStore('kv'));
+    tx.oncomplete = () => ok(req.result);
+    tx.onerror = tx.onabort = () => no(tx.error);
+  });
+}
+
+export async function read(key) {
+  try {
+    const v = await run('readonly', (s) => s.get(key));
+    if (v !== undefined) return v;
+  } catch {}
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? undefined;
+  } catch {}
+}
+
+export async function write(key, value) {
+  const copy = JSON.parse(JSON.stringify(value));
+  try {
+    await run('readwrite', (s) => s.put(copy, key));
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  } catch {
+    try {
+      localStorage.setItem(key, JSON.stringify(copy));
+    } catch {}
+  }
+}

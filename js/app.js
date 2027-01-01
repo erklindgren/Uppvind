@@ -1,0 +1,2828 @@
+import { read, write } from './store.js';
+import { THEMES, DEFAULT, derive } from './theme.js';
+import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
+import { canRecord, record, searchByMeaning } from './ai.js';
+
+const $ = (i) => document.getElementById(i),
+  KEY = 'uppvind',
+  DAY = 864e5;
+let S,
+  focus = null,
+  sel = null,
+  addTo = null,
+  undoS = null,
+  uid = 1;
+/* ---------- data ---------- */
+const nid = () => Math.floor(Math.random() * 9e12) + 1e4;
+const mk = (n, o = {}, c = []) => ({ id: nid(), n, due: null, note: '', s: 'open', c, ...o });
+const day = () => {
+  const d = new Date();
+  return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY) + (S ? S.off : 0);
+};
+const fmt = (d) =>
+  new Date(d * DAY).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+function pastSamples() {
+  const d = day();
+  [
+    [1, 'Order the cedar', 'Home', 1],
+    [1, 'Reply to the county', 'Work', 1],
+    [2, 'Fix the gate latch', 'Home', 1],
+    [2, 'Finish the estimate', 'Work', 3.1],
+    [2, 'Pay the insurance', 'Money', 1],
+    [4, 'Sketch the logo', 'Creative', 1],
+    [5, 'Clear the garage', 'Home', 2.4],
+    [5, 'Call the dentist', 'Health', 1],
+    [8, 'Send the contract', 'Work', 1],
+    [9, 'Sort the seed box', 'Home', 1],
+    [9, 'Edit the chapter', 'Creative', 1.7],
+  ].forEach(([k, n, area, w]) => S.t.push(mk(n, { s: 'done', done: d - k, w, area })));
+  Object.assign(S.hist, { [d - 1]: 3, [d - 2]: 2, [d - 4]: 3, [d - 5]: 1, [d - 8]: 2 });
+  S.log.push({ d: d - 2, a: 'Work', m: 40, v: 3 }, { d: d - 4, a: 'Creative', m: 25, v: 2 });
+}
+function samples() {
+  const seenAb = S && S.about;
+  S = {
+    v: 5,
+    hist: {},
+    theme: S?.theme,
+    areas: [...AREAS],
+    log: [],
+    off: 0,
+    carry: 0.06,
+    gain: 0,
+    last: 0,
+    smp: true,
+    t: [],
+  };
+  const d = day();
+  S.last = d;
+  S.t = [
+    mk('Send the invoice', { due: d - 3, area: 'Money' }),
+    mk('Call the supplier', { due: d, area: 'Work' }),
+    mk(
+      'Finish the sauna',
+      {
+        due: d + 9,
+        area: 'Home',
+        note: 'Framing is done. Next: choose the stove so the wall opening can be sized.',
+      },
+      [
+        mk('Pick a stove', { due: d + 2 }),
+        mk('Hang the door', {}, [mk('Set the hinges'), mk('Fit the latch')]),
+        mk('Build the benches'),
+      ],
+    ),
+    mk('Plan the garden', { area: 'Home' }, [
+      mk('Measure the beds'),
+      mk('Choose plants', {}, [mk('Shade list'), mk('Sun list')]),
+      mk('Order soil'),
+    ]),
+    mk('Back up the photos', { area: 'Creative' }),
+    mk('Make the bed', { rep: ALL }),
+    mk('Journal', { rep: ALL }),
+    mk('Workout', { rep: 'n:2' }),
+    mk('Renew the website', { s: 'parked', wake: d + 2 }),
+    mk('Outdoor shower by the sauna', { s: 'idea' }),
+  ];
+  S.about = seenAb;
+  pastSamples();
+}
+const AREAS = ['Work', 'Home', 'Health', 'People', 'Creative', 'Money'];
+function save(mine = true) {
+  if (mine) S.touched = true;
+  stash();
+}
+const stash = () => write(KEY, S).catch(() => {});
+function fill() {
+  S.areas ??= [...AREAS];
+  S.log ??= [];
+  S.hist ??= {};
+  if (S.smp && (S.v | 0) < 5 && !S.t.some((o) => o.s === 'done')) pastSamples();
+  S.v = 5;
+}
+function load(v) {
+  try {
+    if (v && Array.isArray(v.t)) {
+      S = v;
+      if ((S.v | 0) < 4)
+        walk(S.t, (o) => {
+          o.id = nid();
+        });
+      for (const o of S.t) if (o.rep) o.rep = norm(o.rep);
+      if (S.smp && (S.v | 0) < 3 && S.t.some((o) => o.n === 'Water the plants' && o.rep))
+        S.t.push(mk('Workout', { rep: 'n:2' }));
+      fill();
+      return;
+    }
+  } catch {}
+  samples();
+}
+function walk(a, f, p = null, l = 0) {
+  for (const o of a) {
+    f(o, p, l);
+    walk(o.c, f, o, l + 1);
+  }
+}
+const find = (id) => {
+  let r = null;
+  walk(S.t, (o, p) => {
+    if (o.id === id) r = { o, p };
+  });
+  return r;
+};
+const kids = (o) => o.c.filter((k) => k.s === 'open');
+const count = (o) => kids(o).reduce((s, k) => s + 1 + count(k), 0);
+const ALL = 'd:0123456',
+  DN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const norm = (v) => (v === 'day' ? ALL : v === 'wd' ? 'd:12345' : /^w\d$/.test(v) ? 'd:' + v[1] : v);
+const repN = (o) => (o.rep[0] === 'n' ? +o.rep.slice(2) : 0);
+const repOn = (o, d) => {
+  const n = repN(o);
+  return n ? o.on == null || o.on === d || d - o.on >= n : o.rep.includes(new Date(d * DAY).getUTCDay(), 2);
+};
+const repText = (o) => {
+  const n = repN(o),
+    x = o.rep.slice(2);
+  if (n) return n === 2 ? 'every other day' : 'every ' + n + ' days';
+  if (x.length === 7) return 'every day';
+  if (x === '12345') return 'weekdays';
+  if (x === '06') return 'weekends';
+  const a = [...x].map((i) => (x.length > 2 ? DN[i].slice(0, 3) : DN[i]));
+  return 'every ' + (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a.at(-1) : a[0]);
+};
+const repNext = (o, d) => {
+  const n = repN(o);
+  if (n) return o.on == null ? d : Math.max(d, o.on + n);
+  for (let k = 1; k < 8; k++) if (repOn(o, d + k)) return d + k;
+};
+const late = (o) => (o.due == null || o.rep ? 0 : Math.max(0, day() - o.due));
+const od = (o) => {
+  const l = late(o);
+  let v = l ? Math.min(1, 0.45 + l * 0.08) : 0;
+  for (const k of kids(o)) v = Math.max(v, od(k) * 0.55);
+  return v;
+};
+const drain = (o) =>
+  (0.035 + kids(o).reduce((s, k) => s + drain(k) * 0.5, 0)) * (1 + Math.min(7, late(o)) * 0.3);
+const roots = () => S.t.filter((o) => o.s === 'open' && !o.rep).sort((a, b) => key(a) - key(b));
+const mood = () => (S.mood && S.mood.d === day() ? S.mood.v : 0),
+  inFlow = () => S.flow === day();
+const rootOf = (id) => {
+  let f = find(id);
+  while (f && f.p) f = find(f.p.id);
+  return f && f.o;
+};
+const limit = () => Math.min(5, [5, 2, 4, 5][mood()] + (inFlow() ? 1 : 0));
+let up = false,
+  vw = 0,
+  scr = 0,
+  vel = 0,
+  adv = 0,
+  av = 0,
+  seenTo = 0;
+const ahead = () => Math.max(0, Math.ceil(adv - 0.05));
+const top5 = () => {
+  const a = roots();
+  if (up) return a;
+  const n = limit() + ahead(),
+    h = focus && rootOf(focus),
+    t = a.slice(0, n);
+  if (h && !t.includes(h) && a.includes(h)) {
+    if (t.length < n) t.push(h);
+    else t[t.length - 1] = h;
+  }
+  return t;
+};
+const key = (o) =>
+  late(o)
+    ? -100 - late(o)
+    : o.due === day()
+      ? -50
+      : (kids(o).length ? (mood() === 1 ? 60 : 20) : 0) + (o.due != null ? Math.min(15, o.due - day()) : 16);
+const flow = () =>
+  [1, 0.72, 1, 1.16][mood()] *
+  (inFlow() ? 1.14 : 1) *
+  (S.ses && S.ses.end ? 1.12 : 1) *
+  Math.max(
+    0.42,
+    1.05 -
+      Math.min(
+        0.55,
+        S.t.filter((o) => o.s === 'open' && !o.rep).reduce((s, o) => s + drain(o), 0),
+      ) +
+      Math.min(0.4, S.carry + S.gain),
+  );
+function dawn() {
+  const d = day();
+  if (d <= S.last) return false;
+  for (let i = S.last; i < d && i < S.last + 30; i++) {
+    S.carry = Math.min(0.25, S.carry * 0.4 + S.gain * 0.4);
+    S.gain = 0;
+  }
+  S.last = d;
+  walk(S.t, (o) => {
+    if (o.s === 'parked' && o.wake != null && o.wake <= d) o.s = 'open';
+  });
+  S.t = S.t.filter((o) => o.s !== 'gone');
+  save(false);
+  return true;
+}
+function dueText(o) {
+  if (o.due == null) return '';
+  const k = o.due - day();
+  return k < -1
+    ? -k + ' days over'
+    : k === -1
+      ? '1 day over'
+      : k === 0
+        ? 'today'
+        : k === 1
+          ? 'tomorrow'
+          : k < 7
+            ? 'in ' + k + ' days'
+            : fmt(o.due);
+}
+const meta = (o) => [kids(o).length ? kids(o).length + ' inside' : '', dueText(o)].filter(Boolean).join(', ');
+/* ---------- drawing ---------- */
+const cv = $('gl'),
+  gl = cv.getContext('webgl', { antialias: true, alpha: false });
+let TH = derive(DEFAULT);
+function paintTheme() {
+  TH = derive(S.theme || DEFAULT);
+  for (const k in TH.css) document.documentElement.style.setProperty(k, TH.css[k]);
+  document.documentElement.style.colorScheme = TH.light ? 'light' : 'dark';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', TH.css['--bg']);
+}
+let still = matchMedia('(prefers-reduced-motion:reduce)').matches,
+  W = 390,
+  H = 700,
+  U = 390,
+  hz = 110,
+  T = 0,
+  surge = 0,
+  fl = 1;
+const cam = { x: 0, y: 0, s: 1 },
+  A = new Map(),
+  sparks = [];
+const NO = `precision highp float;uniform float t;float h(vec2 p){p=fract(p*vec2(127.1,311.7)*.0731);p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x*7.13);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fb(vec2 p){return n(p)*.55+n(p*2.1+3.7)*.3+n(p*4.3+9.1)*.15;}`;
+const VS = `attribute vec2 p;attribute vec2 uv;attribute vec4 k;uniform vec2 r;uniform vec3 cam;varying vec2 v;varying vec4 q;void main(){vec2 s=p*cam.z+cam.xy;gl_Position=vec4(s.x/r.x*2.-1.,1.-s.y/r.y*2.,0,1);v=uv;q=k;}`;
+/* q: x kind, y overdue, z brightness, w seed */
+const FS =
+  NO +
+  `uniform float wave,lt;uniform vec3 rf[4],rl[4];varying vec2 v;varying vec4 q;
+vec3 ramp(float x,float o){o=smoothstep(.12,.6,o);vec3 a=mix(rf[0],rl[0],o),b=mix(rf[1],rl[1],o),c=mix(rf[2],rl[2],o),d=mix(rf[3],rl[3],o);
+vec3 m=mix(a,b,smoothstep(.0,.28,x));m=mix(m,c,smoothstep(.22,.55,x));m=mix(m,d,smoothstep(.5,.85,x));return mix(m,vec3(1.,.97,.88),smoothstep(.85,1.25,x));}
+void main(){float e=1.-abs(v.y);
+if(q.x>1.5){float d=1.-length(v);if(d<0.)discard;float a=d*d*q.z;gl_FragColor=vec4(ramp(mix(.8,.5,lt),q.y)*a,a*lt);return;}
+if(q.x>.5){float a=e*e*q.z;gl_FragColor=vec4(ramp(.3,q.y)*a,0.);return;}
+float riv=step(.1,q.x),sp=mix(1.75,2.9,riv)*(1.+q.y*.8),c=v.x-t*sp;
+float w=fb(vec2(c*.55,v.y*1.3+q.w)),f=fb(vec2(c*.95+w*1.5,v.y*2.1+w*1.9+q.w)),g=n(vec2((v.x-t*sp*1.45)*1.5+w,v.y*5.5+w*3.5+q.w*2.)),st=1.-abs(2.*g-1.);st*=st*st;
+float pl=pow(.5+.5*sin((v.x-t*sp*1.25)*1.15+q.w+w*1.5),5.),wv=riv*exp(-pow((v.x-wave)*.42,2.))*step(0.,wave);
+float x=e*.7+(f-.5)*1.75*(.35+.65*abs(v.y))+st*.5*e+pl*.3*e+wv*.42*e-.08;
+float al=smoothstep(.03,.2,x);gl_FragColor=vec4(ramp(x*q.z,q.y)*al,al*mix(.86,1.,lt));}`;
+const BF =
+  NO +
+  `uniform vec2 r;uniform float hz,mx,E,lt;uniform vec3 cT,cL,cG,cS,cW;uniform vec3 cam;void main(){vec2 s=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y);s=mix(s,(s-cam.xy)/cam.z,.35);float y=(s.y-hz)/r.y;vec3 c;
+float gl=exp(-abs(y)*22.)*exp(-pow((s.x-mx)/r.x*2.2,2.));
+if(y<0.){c=mix(cL,cT,clamp(-y*5.5,0.,1.));vec2 g=s/r.y*42.;vec2 i=floor(g);float q=h(i+3.);vec2 o=fract(g)-.5;c+=step(.93,q)*smoothstep(.13,.0,length(o))*(.35+.3*sin(t*.5+q*90.))*mix(1.,-.6,lt);}
+else{float z=1./(y+.03);float w=fb(vec2((s.x-mx)/r.x*z*1.1,z*1.5+t*2.4));c=mix(cG,cS,min(1.,w*w*1.7))*mix(.55+.6*smoothstep(0.,.5,y),1.,lt);}
+c=mix(c+cW*gl*.6*E,mix(c,cW,min(1.,gl*.45*E)),lt);gl_FragColor=vec4(c,1.);}`;
+const QV = 'attribute vec2 p;varying vec2 c;void main(){c=p*.5+.5;gl_Position=vec4(p,0,1);}';
+const BL = `precision mediump float;varying vec2 c;uniform sampler2D s;uniform vec2 d;void main(){vec3 o=texture2D(s,c).rgb*.2;o+=(texture2D(s,c+d*1.4).rgb+texture2D(s,c-d*1.4).rgb)*.19;o+=(texture2D(s,c+d*3.3).rgb+texture2D(s,c-d*3.3).rgb)*.13;o+=(texture2D(s,c+d*5.2).rgb+texture2D(s,c-d*5.2).rgb)*.08;gl_FragColor=vec4(o,1.);}`;
+const CM = `precision mediump float;varying vec2 c;uniform sampler2D s;uniform float m;void main(){vec3 o=texture2D(s,c).rgb;gl_FragColor=vec4(o*o*m+o*m*.35,0.);}`;
+let P,
+  B,
+  Q,
+  C,
+  fb = [],
+  fw = 1,
+  fh = 1,
+  buf,
+  qb,
+  loc = {},
+  wave = -9;
+function targets() {
+  fw = Math.max(8, cv.width >> 2);
+  fh = Math.max(8, cv.height >> 2);
+  fb.forEach((f) => {
+    gl.deleteTexture(f.t);
+    gl.deleteFramebuffer(f.f);
+  });
+  fb = [0, 1].map(() => {
+    const t = gl.createTexture(),
+      f = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [
+      [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+      [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+      [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+      [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+    ])
+      gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return { t, f };
+  });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+function quad(p) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, qb);
+  for (let i = 0; i < 4; i++) gl.disableVertexAttribArray(i);
+  const l = gl.getAttribLocation(p, 'p');
+  gl.enableVertexAttribArray(l);
+  gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function prog(v, f) {
+  const p = gl.createProgram();
+  for (const [t, s] of [
+    [gl.VERTEX_SHADER, v],
+    [gl.FRAGMENT_SHADER, f],
+  ]) {
+    const o = gl.createShader(t);
+    gl.shaderSource(o, s);
+    gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o));
+    gl.attachShader(p, o);
+  }
+  gl.linkProgram(p);
+  return p;
+}
+function initGL() {
+  P = prog(VS, FS);
+  B = prog('attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}', BF);
+  Q = prog(QV, BL);
+  C = prog(QV, CM);
+  fb = [];
+  buf = gl.createBuffer();
+  qb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, qb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+}
+let D = new Float32Array(8 * 120000),
+  nV = 0;
+function vtx(x, y, u, v, k, o, b, s) {
+  if (nV * 8 + 8 > D.length) return;
+  const i = nV++ * 8;
+  D[i] = x;
+  D[i + 1] = y;
+  D[i + 2] = u;
+  D[i + 3] = v;
+  D[i + 4] = k;
+  D[i + 5] = o;
+  D[i + 6] = b;
+  D[i + 7] = s;
+}
+/* pts: [x,y,halfwidth,u] */
+function ribbon(pts, kind, o, b, s, wm = 1) {
+  let L = null;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i],
+      a = pts[Math.max(0, i - 1)],
+      c = pts[Math.min(n - 1, i + 1)];
+    let dx = c[0] - a[0],
+      dy = c[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    dx /= l;
+    dy /= l;
+    const w = p[2] * wm,
+      R = [p[0] - dy * w, p[1] + dx * w, p[0] + dy * w, p[1] - dx * w, p[3]];
+    if (L) {
+      const q = (r, j) => vtx(r[j * 2], r[j * 2 + 1], r[4], j ? 1 : -1, kind, o, b, s);
+      q(L, 0);
+      q(L, 1);
+      q(R, 0);
+      q(L, 1);
+      q(R, 1);
+      q(R, 0);
+    }
+    L = R;
+  }
+}
+function dot(x, y, r, o, b) {
+  const c = (i, j) => vtx(x + i * r, y + j * r, i, j, 2, o, b, 0);
+  c(-1, -1);
+  c(1, -1);
+  c(-1, 1);
+  c(1, -1);
+  c(1, 1);
+  c(-1, 1);
+}
+const bez = (a, b, c, d, t) => {
+  const m = 1 - t;
+  return [0, 1].map((i) => m * m * m * a[i] + 3 * m * m * t * b[i] + 3 * m * t * t * c[i] + t * t * t * d[i]);
+};
+const SL = [0.69, 0.5, 0.365, 0.272, 0.212],
+  GAP = () => Math.max(84, U * 0.235);
+const ss = () => vw * vw * (3 - 2 * vw),
+  hz0 = () => H * 0.16;
+const rideAt = (i) => {
+    if (i < 0) return (SL[0] - i * 0.42) * H;
+    if (i >= 4) return hz0() + (SL[4] * H - hz0()) * Math.pow(0.55, i - 4);
+    const k = Math.floor(i);
+    return (SL[k] + (SL[k + 1] - SL[k]) * (i - k)) * H;
+  },
+  rideY = (i) => rideAt(i - adv),
+  slotY = (i) => rideY(i) + (H * 0.68 - i * GAP() + scr - rideY(i)) * ss();
+const slotP = (i) => {
+  const p = Math.min(1.5, (rideY(i) - hz0()) / (SL[0] * H - hz0()));
+  return p + (1 - p) * ss();
+};
+const maxScr = () => Math.max(0, (roots().length - 1) * GAP() - H * 0.68 + H * 0.3);
+let bend = [0, 0, 0, 0, 0],
+  nK = 5;
+let KN = [
+  [1, 0],
+  [0, 0],
+];
+function knots() {
+  KN = [];
+  FK = [];
+  const z = ss();
+  if (!up && adv < 0) {
+    const w = PR.map((p) => [rideAt(p.i - adv), p])
+      .filter(([y]) => y > hz0() + 2 && y < H * 1.9)
+      .reverse();
+    for (const [y, p] of w) {
+      if (KN.length && KN.at(-1)[0] - y < 1) continue;
+      const q = Math.min(1.5, (y - hz0()) / (SL[0] * H - hz0()));
+      KN.push([y, -p.g * 0.1 * Math.pow(q, 0.6) * (1 - z)]);
+      FK.push([y, p.f]);
+    }
+    FK.push([slotY(0), 1]);
+    if (KN.length) KN.unshift([KN[0][0] + H * 0.41, 0]);
+    if (KN.length > 1 && KN.at(-1)[0] <= slotY(0)) KN = KN.filter((k) => k[0] > slotY(0) + 1);
+  }
+  if (!KN.length) KN = [[slotY(0) + H * 0.41, bend[0] * -0.5]];
+  for (let i = 0; i < nK; i++) KN.push([slotY(i), bend[i]]);
+  const l = KN.at(-1)[0];
+  KN.push([Math.min(hz0(), l - 60) + (l - H * 0.5 - Math.min(hz0(), l - 60)) * ss(), 0]);
+}
+function mid(y) {
+  const pw = y - todayY(),
+    pb = ss() && pw > 0 ? Math.sin(pw / 130) * U * 0.045 * ss() * Math.min(1, pw / 120) : 0;
+  if (y > KN[0][0]) return W / 2 + KN[0][1] * U * (pw > 0 ? Math.max(0, 1 - (pw / 200) * ss()) : 1) + pb;
+  const xs = KN;
+  for (let i = 1; i < xs.length; i++)
+    if (y >= xs[i][0]) {
+      const a = xs[i],
+        b = xs[i - 1],
+        f = Math.min(1, (y - a[0]) / (b[0] - a[0])),
+        e = f * f * (3 - 2 * f);
+      return W / 2 + (a[1] + (b[1] - a[1]) * e) * U;
+    }
+  return W / 2;
+}
+const uAt = (y) => (4.2 * (H - hz)) / (y - hz + 0.05 * H) + ((ss() * (H - y + scr)) / H) * 6 + adv * 1.5;
+const rw = (y) => {
+  const uu = uAt(y),
+    bu =
+      1 +
+      0.07 * Math.sin(uu * 1.9 - T * 5.5) +
+      0.05 * Math.sin(uu * 3.7 - T * 8.3) +
+      (wave > 0 ? 0.42 * Math.exp(-Math.pow((uu - wave) * 0.5, 2)) : 0);
+  const p = Math.max(0, (y - hz) / (H - hz));
+  return (
+    (1.5 +
+      U *
+        0.25 *
+        Math.pow(p, 1.2) *
+        (1 - 0.42 * ss()) *
+        (ss() && y > todayY() - 60
+          ? 1 + (fuel(y - todayY()) - 1) * ss()
+          : !up && adv < 0
+            ? fuelRide(y)
+            : 1)) *
+    (fl + surge * 0.45) *
+    bu
+  );
+};
+/* tongues that peel off the banks and embers that ride ahead */
+const emb = Array.from({ length: 30 }, (_, i) => ({
+  f: i / 30,
+  o: Math.sin(i * 7.3) * 0.95,
+  h: (i * 0.37) % 1,
+  v: 0.16 + 0.14 * ((i * 0.61) % 1),
+}));
+function lick(d) {
+  const go = (f) => hz + (H * 1.08 - hz) * Math.pow(1 - f, 2.3);
+  for (let j = 0; j < 18; j++) {
+    const f = (j / 18 + T * 0.075) % 1,
+      sd = j % 2 ? 1 : -1,
+      y = go(f),
+      q = [],
+      rr = rw(y);
+    if (rr < 2.5) continue;
+    const len = (y - hz) * (0.3 + 0.12 * Math.sin(j * 3.1)),
+      out = rr * (0.5 + 0.35 * Math.sin(j * 1.9 + T * 1.6)),
+      al = Math.sin(Math.PI * Math.min(1, f * 1.15)) * Math.min(1.1, fl);
+    for (let i = 0; i <= 16; i++) {
+      const k = i / 16,
+        yy = y - len * k,
+        w = rw(yy);
+      q.push([
+        mid(yy) + sd * (w * 0.72 + out * Math.pow(k, 1.9)),
+        yy,
+        rr * 0.24 * Math.pow(1 - k, 0.85) * Math.min(1, 0.05 + k * 4),
+        (k * len) / (rr * 0.9),
+      ]);
+    }
+    ribbon(q, 0, 0, 0.35 + 0.62 * al, j * 1.3);
+  }
+  if (!still)
+    for (const e of emb) {
+      e.f += d * e.v * (0.5 + fl * 0.8 + surge);
+      if (e.f > 1) {
+        e.f = 0;
+        e.o = (Math.random() * 2 - 1) * 1.15;
+        e.h = Math.random();
+      }
+      const y = go(e.f),
+        w = rw(y);
+      dot(
+        mid(y) + e.o * w,
+        y - e.h * w * 0.9,
+        Math.max(1.2, w * 0.075),
+        0,
+        0.9 * Math.sin(Math.PI * e.f) * fl,
+      );
+    }
+}
+function curl(E, dir, C, R, g, k, o, seed, b) {
+  /* one tongue: leaves E, wraps round C, ends in a point */
+  const px = R * cam.s;
+  if (px < 2.5 || k < 0.02) return;
+  const th = Math.atan2(E[1] - C[1], E[0] - C[0]) + g * 0.9,
+    J = [C[0] + Math.cos(th) * R, C[1] + Math.sin(th) * R],
+    tn = [-Math.sin(th) * g, Math.cos(th) * g],
+    d = Math.hypot(J[0] - E[0], J[1] - E[1]);
+  const c1 = [E[0] + dir[0] * d * 0.45, E[1] + dir[1] * d * 0.45],
+    c2 = [J[0] - tn[0] * d * 0.45, J[1] - tn[1] * d * 0.45],
+    N = px < 14 ? 26 : px < 50 ? 50 : 84,
+    nb = Math.round(N * 0.24),
+    pts = [];
+  let u = 0,
+    lp = E;
+  const tot = 6.9 * k;
+  for (let i = 0; i <= N; i++) {
+    let p,
+      s = i / N;
+    if (i <= nb) p = bez(E, c1, c2, J, i / nb);
+    else {
+      const f = (i - nb) / (N - nb),
+        a = th + g * f * tot,
+        r = R * (1 - 0.3 * f * f) * (1 + 0.035 * Math.sin(a * 3 + T * 1.7 + seed));
+      p = [C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r];
+    }
+    u += Math.hypot(p[0] - lp[0], p[1] - lp[1]) / (R * 0.55);
+    lp = p;
+    const w =
+      R *
+      (0.06 + 0.46 * Math.pow(1 - s, 1.35)) *
+      Math.min(1, 0.12 + s / 0.09) *
+      Math.min(1, (1 - s) / 0.16) *
+      (0.5 + 0.5 * k) *
+      (1 + 0.16 * Math.sin(u * 2.1 - T * (3.8 + o * 3)));
+    pts.push([p[0], p[1], w, u]);
+  }
+  ribbon(pts, 0, o, b, seed);
+  if (px > 9) {
+    const m = 2 + Math.round(o * 4);
+    for (let j = 0; j < m; j++) {
+      const a = th + g * (0.5 + (j * 3.6) / m) * k,
+        sw = 0.12 * Math.sin(T * 1.3 + j * 2 + seed),
+        ca = Math.cos(a),
+        sa = Math.sin(a),
+        tx = -sa * g,
+        ty = ca * g,
+        ln = R * (0.85 + 0.16 * Math.sin(j * 2.7 + seed) + o * 0.22),
+        q = [];
+      const a0 = [C[0] + ca * R, C[1] + sa * R],
+        a1 = [a0[0] + tx * ln * 0.6 - ca * ln * 0.03, a0[1] + ty * ln * 0.6 - sa * ln * 0.03],
+        a2 = [a0[0] + tx * ln * 0.85 + ca * ln * 0.12, a0[1] + ty * ln * 0.85 + sa * ln * 0.12],
+        a3 = [
+          a0[0] + tx * ln * (0.95 + sw) + ca * ln * (0.52 + sw),
+          a0[1] + ty * ln * (0.95 + sw) + sa * ln * (0.52 + sw),
+        ];
+      for (let i = 0; i <= 14; i++) {
+        const f = i / 14,
+          p = bez(a0, a1, a2, a3, f);
+        q.push([
+          p[0],
+          p[1],
+          R * 0.19 * Math.pow(1 - f, 0.9) * Math.min(1, 0.08 + f * 3.2),
+          (f * ln) / (R * 0.5),
+        ]);
+      }
+      ribbon(q, 0, o, b * 0.9, seed + j);
+    }
+  }
+}
+/* ---------- layout: every loop has an eased position in one shared space ---------- */
+function at(o) {
+  let a = A.get(o.id);
+  if (!a) {
+    a = { k: 0, x: null };
+    A.set(o.id, a);
+  }
+  return a;
+}
+function ease(a, f, v, d, r = 4) {
+  a[f] = a[f] == null || still ? v : a[f] + (v - a[f]) * Math.min(1, d * r);
+}
+function layout(d) {
+  const rs = top5();
+  nK = Math.max(5, rs.length);
+  for (let i = 0; i < nK; i++) {
+    bend[i] ??= 0;
+    const o = rs[i],
+      g = i % 2 ? -1 : 1,
+      tg = o ? -g * (0.17 - 0.1 * ss()) * Math.pow(slotP(i), 0.6) : 0;
+    bend[i] = still ? tg : bend[i] + (tg - bend[i]) * Math.min(1, d * 3);
+  }
+  knots();
+  const live = new Set(),
+    mv = (vw > 0 && vw < 1) || up || adv !== 0 || !!drag;
+  rs.forEach((o, i) => {
+    const a = at(o),
+      g = i % 2 ? -1 : 1,
+      y = slotY(i),
+      p = slotP(i),
+      R = U * Math.min(0.17, 0.1 + 0.03 * Math.sqrt(count(o))) * Math.pow(p, 0.72) * (1 + od(o) * 0.12);
+    const X =
+      W / 2 + bend[i] * U + g * (rw(y) + R * (1.5 + 0.35 * Math.max(0, Math.min(i - adv, 4)) * (1 - ss())));
+    if (mv && a.x != null && a.sl === i) {
+      a.x = X;
+      a.y = y;
+    } else {
+      ease(a, 'x', X, d, mv ? 8 : 4);
+      ease(a, 'y', y, d, mv ? 8 : 4);
+      if (Math.abs(a.y - y) < 2) a.sl = i;
+    }
+    ease(a, 'R', R, d);
+    ease(a, 'k', 1, d, 2.4);
+    ease(a, 'o', od(o), d);
+    a.g = -g;
+    a.i = i;
+    const ey = Math.min(H * 1.04, y + a.R * 2.05),
+      dx = mid(ey - 10) - mid(ey),
+      dl = Math.hypot(dx, 10);
+    a.E = [mid(ey), ey];
+    a.D = [dx / dl, -10 / dl];
+    a.b = 0.8 + 0.3 * p;
+    live.add(o.id);
+    inner(o, a, d, live);
+  });
+  for (const id of A.keys()) if (!live.has(id) && !A.get(id).die) A.delete(id);
+}
+function inner(o, a, d, live) {
+  const ks = kids(o),
+    n = ks.length;
+  ks.forEach((k, i) => {
+    const c = at(k),
+      an = -Math.PI / 2 + (i / n) * Math.PI * 2 + (n === 2 ? Math.PI / 2 : 0) + 0.25,
+      ds = n > 1 ? 0.47 : 0,
+      mr = n > 1 ? Math.min(0.27, ds * Math.sin(Math.PI / n) * 0.68) : 0.33,
+      r = mr * Math.min(1, 0.78 + 0.12 * Math.sqrt(count(k)));
+    ease(c, 'rx', Math.cos(an) * ds, d);
+    ease(c, 'ry', Math.sin(an) * ds - 0.06, d);
+    ease(c, 'rR', r, d);
+    ease(c, 'k', 1, d, 2.4);
+    ease(c, 'o', od(k), d);
+    c.x = a.x + c.rx * a.R;
+    c.y = a.y + c.ry * a.R;
+    c.R = c.rR * a.R;
+    c.g = -a.g;
+    const e = an - a.g * 0.45;
+    c.E = [a.x + Math.cos(e) * a.R * 0.9, a.y + Math.sin(e) * a.R * 0.9];
+    c.D = [Math.sin(e) * a.g, -Math.cos(e) * a.g];
+    c.b = a.b;
+    live.add(k.id);
+    inner(k, c, d, live);
+  });
+}
+function paintTree(o, l) {
+  const a = A.get(o.id);
+  if (
+    !a ||
+    a.x == null ||
+    (l === 0 && (a.y * cam.s + cam.y < -a.R * cam.s * 2 || a.y * cam.s + cam.y > H + a.R * cam.s * 3))
+  )
+    return;
+  const h = a.hold || 0;
+  curl(
+    a.E,
+    a.D,
+    [a.x, a.y],
+    a.R * (1 - h * 0.45),
+    -a.g,
+    a.k * (1 - h * 0.5),
+    a.o || 0,
+    (o.id * 1.7) % 9,
+    (a.b || 1) * (1 + h * 0.5),
+  );
+  if (l < 3 && !(S.ses && S.ses.id === o.id)) for (const k of kids(o)) paintTree(k, l + 1);
+}
+function travel(d) {
+  if (up || focus) return;
+  const mx = Math.max(0, roots().length - 1);
+  if (!drag) {
+    adv += av * d;
+    av *= Math.exp(-d * 4);
+    if (Math.abs(av) < 0.6) {
+      const g = toNow ? 0 : adv < -0.5 ? Math.max(PB, adv) : Math.round(Math.max(0, Math.min(mx, adv)));
+      adv = still || Math.abs(g - adv) < 0.004 ? g : adv + (g - adv) * Math.min(1, d * (toNow ? 3 : 5));
+      if (toNow && adv === 0) toNow = false;
+    }
+  }
+  adv = Math.max(PB, Math.min(mx, adv));
+  whereRide();
+  if (ahead() !== seenTo) {
+    seenTo = ahead();
+    if (still) setTimeout(render);
+    else render();
+  }
+  const b = $('en'),
+    on = Math.abs(adv) > 0.6;
+  if (on !== (b.dataset.far === '1')) {
+    b.dataset.far = on ? '1' : '';
+    if (on) b.textContent = 'To now';
+    else render();
+  }
+}
+function frame(d) {
+  travel(d);
+  const tv = up ? 1 : 0;
+  vw = still ? tv : Math.abs(tv - vw) < 0.004 ? tv : vw + (tv - vw) * Math.min(1, d * 3.4);
+  if (Math.abs(vel) > 4 && up && !drag) {
+    scr += vel * d;
+    vel *= Math.exp(-d * 3.5);
+  }
+  if (glide && vw > 0.85) {
+    const v = Math.min(H * 0.3, 50 + Math.abs(scr) * 1.3);
+    scr += v * d;
+    if (scr >= 0) {
+      scr = 0;
+      glide = false;
+      surge = Math.max(surge, 0.25);
+      wave = uAt(H * 0.9);
+    }
+  }
+  scr = Math.max(-PH, Math.min(maxScr(), scr));
+  where();
+  const pe = $('past');
+  pe.style.visibility = vw > 0.5 && !focus ? 'visible' : 'hidden';
+  pe.style.opacity = Math.max(0, vw * 2 - 1);
+  pe.style.transform = `translateY(${todayY()}px)`;
+  hz = hz0() - H * 1.5 * ss();
+  layout(d);
+  const f = flow();
+  fl = still ? f : fl + (f - fl) * Math.min(1, d * 1.8);
+  surge *= Math.exp(-d * 1.25);
+  if (wave > 0) {
+    wave += d * (7 + wave * 0.9);
+    if (wave > 90) wave = -9;
+  }
+  let tx = 0,
+    ty = 0,
+    ts = 1;
+  const fa = focus && A.get(focus);
+  if (fa && fa.R) {
+    ts = Math.min(W * 0.5, H * 0.33, 330) / fa.R;
+    tx = W / 2 - fa.x * ts;
+    ty = H * 0.475 - fa.y * ts;
+  }
+  if (still) {
+    cam.x = tx;
+    cam.y = ty;
+    cam.s = ts;
+  } else {
+    const e = Math.min(1, d * 4.2),
+      cx = (W / 2 - cam.x) / cam.s,
+      cy = (H / 2 - cam.y) / cam.s,
+      gx = (W / 2 - tx) / ts,
+      gy = (H / 2 - ty) / ts;
+    cam.s *= Math.pow(ts / cam.s, e);
+    const nx = cx + (gx - cx) * Math.min(1, e * 1.5),
+      ny = cy + (gy - cy) * Math.min(1, e * 1.5);
+    cam.x = W / 2 - nx * cam.s;
+    cam.y = H / 2 - ny * cam.s;
+  }
+  nV = 0;
+  const rv = [];
+  for (let i = 0; i <= 110; i++) {
+    const p = i / 110,
+      y = hz + (H * 1.06 - hz) * Math.pow(p, 1.35);
+    rv.push([mid(y), y, rw(y), uAt(y)]);
+  }
+  for (const o of top5().reverse()) paintTree(o, 0);
+  for (const [, a] of A)
+    if (a.die) {
+      a.k -= d * 1.5;
+      if (a.k > 0)
+        curl(
+          a.E,
+          a.D,
+          [a.x + (mid(a.y) - a.x) * (1 - a.k) * 0.8, a.y],
+          a.R * (0.4 + 0.6 * a.k),
+          -a.g,
+          a.k,
+          0,
+          a.seed,
+          1.4,
+        );
+    }
+  for (const [id, a] of A) if (a.die && a.k <= 0) A.delete(id);
+  if (!up && !focus && adv < 0 && vw < 0.3)
+    for (const p of PR) {
+      const y = rideAt(p.i - adv);
+      if (y < hz0() + 6 || y > H + 120) continue;
+      const q = Math.min(1.5, (y - hz0()) / (SL[0] * H - hz0())),
+        m = mid(y),
+        k = rw(y),
+        L = U * 0.3 * q,
+        t = [],
+        a = [m + p.g * (k + U * 0.1 * q), y],
+        b = [m + p.g * (k + U * 0.03 * q), y + L * 0.08],
+        c = [mid(y - L * 0.5) + p.g * rw(y - L * 0.5) * 0.8, y - L * 0.35],
+        e = [mid(y - L), y - L],
+        sz = U * (0.022 + 0.012 * Math.sqrt(p.w)) * q;
+      for (let i = 0; i <= 20; i++) {
+        const f = i / 20,
+          z = bez(a, b, c, e, f);
+        t.push([z[0], z[1], sz * (0.3 + 1.25 * f) * Math.min(1, 0.08 + f * 4), f * 3]);
+      }
+      ribbon(t, 0, 0, 1.05, p.i);
+      dot(a[0], a[1], sz * 2.4, 0, 1);
+    }
+  if (vw > 0.3 && !focus)
+    for (const p of PA) {
+      const y = todayY() + p.y;
+      if (p.h || y < -80 || y > H + 80) continue;
+      const m = mid(y),
+        q = [],
+        a = [m + p.g * U * 0.135, y + 2],
+        b = [m + p.g * U * 0.06, y + 6],
+        c = [mid(y - 26) + p.g * 6, y - 4],
+        e = [mid(y - 46), y - 46],
+        sz = U * (0.011 + 0.006 * Math.sqrt(p.w));
+      for (let i = 0; i <= 16; i++) {
+        const f = i / 16,
+          z = bez(a, b, c, e, f);
+        q.push([z[0], z[1], sz * (0.35 + 1.1 * f) * Math.min(1, 0.1 + f * 5), f * 3]);
+      }
+      ribbon(q, 0, 0, 1, p.y * 0.13);
+      dot(a[0], a[1], sz * 2.6, 0, ss());
+    }
+  ribbon(rv, 0.2, 0, 1.02 + surge * 0.35, 1.3);
+  lick(d);
+  for (const [, a] of A)
+    if (a.o > 0.3 && !still && Math.random() < a.o * d * 5 && a.x != null && sparks.length < 160) {
+      const n = Math.random() * 6.28;
+      sparks.push({
+        x: a.x + Math.cos(n) * a.R,
+        y: a.y + Math.sin(n) * a.R,
+        vx: (Math.random() - 0.5) * a.R * 0.5,
+        vy: -a.R * (0.4 + Math.random() * 0.5),
+        l: 1,
+        r: a.R * 0.07,
+        o: a.o,
+        f: 0,
+      });
+    }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i];
+    p.l -= d * (p.f ? 0.8 : 0.9);
+    if (p.l <= 0) {
+      sparks.splice(i, 1);
+      continue;
+    }
+    if (p.f) {
+      const ty = p.ty;
+      p.vx += ((mid(ty) - p.x) * 7 - p.vx * 2.4) * d;
+      p.vy += ((ty - p.y) * 7 - p.vy * 2.4) * d;
+    }
+    p.x += p.vx * d;
+    p.y += p.vy * d;
+    dot(p.x, p.y, p.r * 2, p.o, p.l);
+  }
+  if (!focus && vw < 0.3)
+    S.t
+      .filter((o) => o.s === 'idea')
+      .slice(0, 9)
+      .forEach((o, i) =>
+        dot(
+          W * (0.58 + 0.37 * ((o.id * 0.618) % 1)),
+          hz * (0.62 + 0.28 * ((o.id * 0.37) % 1)),
+          5 + Math.sin(T + i),
+          0,
+          0.95,
+        ),
+      );
+  gl.disable(gl.BLEND);
+  const u = (p, n) => ((p.u ??= {})[n] ??= gl.getUniformLocation(p, n)),
+    R = cv.width / W;
+  gl.useProgram(B);
+  gl.uniform1f(u(B, 't'), T + adv * 0.5);
+  gl.uniform2f(u(B, 'r'), cv.width, cv.height);
+  gl.uniform1f(u(B, 'hz'), hz * R);
+  gl.uniform1f(u(B, 'mx'), (W / 2) * R);
+  gl.uniform1f(u(B, 'E'), fl + surge);
+  gl.uniform1f(u(B, 'lt'), +TH.light);
+  for (const [n, c] of [
+    ['cT', 'top'],
+    ['cL', 'low'],
+    ['cG', 'ground'],
+    ['cS', 'swell'],
+    ['cW', 'glow'],
+  ])
+    gl.uniform3fv(u(B, n), TH[c]);
+  gl.uniform3f(u(B, 'cam'), cam.x * R, cam.y * R, cam.s);
+  quad(B);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, D.subarray(0, nV * 8), gl.DYNAMIC_DRAW);
+  const fire = () => {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(P);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    [
+      ['p', 2, 0],
+      ['uv', 2, 8],
+      ['k', 4, 16],
+    ].forEach(([n, c, o]) => {
+      const l = gl.getAttribLocation(P, n);
+      gl.enableVertexAttribArray(l);
+      gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o);
+    });
+    gl.uniform1f(u(P, 't'), T);
+    gl.uniform1f(u(P, 'wave'), wave);
+    gl.uniform1f(u(P, 'lt'), +TH.light);
+    gl.uniform3fv(u(P, 'rf'), TH.flame.flat());
+    gl.uniform3fv(u(P, 'rl'), TH.late.flat());
+    gl.uniform2f(u(P, 'r'), W, H);
+    gl.uniform3f(u(P, 'cam'), cam.x, cam.y, cam.s);
+    gl.drawArrays(gl.TRIANGLES, 0, nV);
+  };
+  fire();
+  gl.viewport(0, 0, fw, fh);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb[0].f);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  fire();
+  gl.disable(gl.BLEND);
+  gl.useProgram(Q);
+  for (const [i, x, y] of [
+    [1, 1, 0],
+    [0, 0, 1],
+    [1, 2.2, 0],
+    [0, 0, 2.2],
+  ]) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb[i].f);
+    gl.bindTexture(gl.TEXTURE_2D, fb[1 - i].t);
+    gl.uniform2f(u(Q, 'd'), x / fw, y / fh);
+    quad(Q);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  gl.useProgram(C);
+  gl.bindTexture(gl.TEXTURE_2D, fb[0].t);
+  gl.uniform1f(u(C, 'm'), TH.light ? 0 : 0.36 + surge * 0.3);
+  quad(C);
+  place();
+  placeBack();
+}
+/* ---------- labels and touch ---------- */
+const shown = () => {
+  const f = focus && find(focus);
+  return f ? kids(f.o) : top5();
+};
+function place() {
+  for (const b of $('loops').children) {
+    const a = A.get(+b.dataset.id);
+    if (!a || a.x == null) continue;
+    const r = Math.max(22, a.R * cam.s * 1.08),
+      x = a.x * cam.s + cam.x,
+      y = a.y * cam.s + cam.y;
+    b.style.width = b.style.height = r * 2 + 'px';
+    b.style.transform = `translate(${x - r}px,${y - r}px)`;
+    const s = b.firstChild,
+      sd = !up && !focus && a.i - adv > 1.5;
+    if (b.classList.contains('sd') !== sd) {
+      b.classList.toggle('sd', sd);
+      b.classList.toggle('lf', sd && a.i % 2 === 1);
+    }
+    b.style.visibility = y - r > H || y + r < 0 || (!up && !focus && a.i - adv > 4.7) ? 'hidden' : 'visible';
+    s.style.opacity = !up && !focus ? Math.max(0, Math.min(1, (4.6 - (a.i - adv)) * 2.5)) : 1;
+    s.style.maxWidth = sd
+      ? Math.min(150, Math.max(60, (b.classList.contains('lf') ? x - r : W - x - r) - 14)) + 'px'
+      : '';
+    const half = s.offsetWidth / 2,
+      sh = Math.max(0, half + 8 - x) - Math.max(0, x + half + 8 - W);
+    s.style.marginLeft = sd ? 0 : sh + 'px';
+  }
+}
+const reps = () => S.t.filter((o) => o.s === 'open' && o.rep);
+function strip() {
+  const d = day(),
+    a = reps().filter((o) => repOn(o, d)),
+    k = a.filter((o) => o.on === d).length;
+  $('rep').setAttribute(
+    'aria-label',
+    'Repeating loops' + (a.length ? ', ' + k + ' of ' + a.length + ' done today' : ''),
+  );
+  $('rring').style.setProperty('--p', a.length ? (k / a.length) * 100 + '%' : '0%');
+  $('en').hidden = $('up').hidden = !!focus;
+  $('up').textContent = up ? 'Ride' : 'Rise up';
+  $('up').setAttribute('aria-pressed', up);
+  $('stage').classList.toggle('up', up && !focus);
+  $('en').textContent = inFlow() ? 'In flow' : ['Check in', 'Low', 'Okay', 'Good'][mood()];
+  if (!up && !focus && Math.abs(adv) > 0.6) {
+    $('en').textContent = 'To now';
+    $('en').dataset.far = '1';
+  }
+  $('en').setAttribute('aria-label', (Math.abs(adv) > 0.6 ? '' : 'Energy: ') + $('en').textContent);
+  sesUI();
+}
+function daily(o) {
+  const d = day(),
+    was = o.on === d;
+  if (was) o.on = o.pv ?? null;
+  else {
+    o.pv = o.on ?? null;
+    o.on = d;
+  }
+  S.hist[d] = Math.max(0, (S.hist[d] || 0) + (was ? -1 : 1));
+  S.gain = Math.max(0, Math.min(0.4, S.gain + (was ? -0.02 : 0.02)));
+  if (!was) {
+    surge = Math.min(0.7, surge + 0.13);
+    if (!still) wave = 3.2;
+  }
+  save();
+  render();
+}
+function render() {
+  strip();
+  const f = focus && find(focus);
+  if (focus && !f) focus = null;
+  const now = document.activeElement?.dataset?.id;
+  $('loops').textContent = '';
+  shown().forEach((o, i) => {
+    const b = document.createElement('button');
+    b.className = 'lp' + (late(o) ? ' od' : '') + (!f && i > 1 && !up ? ' sd' + (i % 2 ? ' lf' : '') : '');
+    b.dataset.id = o.id;
+    const s = document.createElement('span');
+    s.textContent = o.n;
+    const m = meta(o);
+    if (m) {
+      const k = document.createElement('small');
+      k.textContent = m;
+      s.append(k);
+    }
+    b.append(s);
+    hold(b, o);
+    $('loops').append(b);
+    if (String(o.id) === now) b.focus({ preventScroll: true });
+  });
+  $('ttl').textContent = f ? f.o.n : S.off ? fmt(day()) : 'Today';
+  $('back').hidden = !f;
+  $('back').textContent = 'Back';
+  const r = roots(),
+    ov = r.filter((o) => od(o) > 0).length,
+    more = r.length - top5().length;
+  $('sub').textContent = f
+    ? [dueText(f.o), f.o.note].filter(Boolean).join('. ') || kids(f.o).length + ' open inside'
+    : !r.length
+      ? 'Nothing is pulling on you.'
+      : [
+          S.smp ? 'Sample loops' : r.length + ' open',
+          ov ? ov + ' overdue' : '',
+          !up && more > 0 ? more + (mood() === 1 ? ' waiting quietly' : ' more ahead') : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
+  past();
+  rideBack();
+  seen = '';
+  seenR = '';
+  where();
+  whereRide();
+  if (still && gl) frame(0.016);
+}
+function hold(b, o) {
+  let t0 = 0,
+    raf = 0,
+    fired = false;
+  const leaf = !kids(o).length,
+    end = () => {
+      cancelAnimationFrame(raf);
+      t0 = 0;
+      const a = A.get(o.id);
+      if (a) a.hold = 0;
+    };
+  b.addEventListener('pointerdown', (e) => {
+    fired = false;
+    if (!leaf || e.button || pts.size > 1) return;
+    stopHold = end;
+    t0 = performance.now();
+    const step = () => {
+      const k = (performance.now() - t0) / 700,
+        a = A.get(o.id);
+      if (a) a.hold = Math.max(0, Math.min(1, k * 1.25 - 0.25));
+      if (k >= 1) {
+        fired = true;
+        end();
+        close(o);
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  });
+  for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, end);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('click', () => {
+    if (fired) return;
+    if (leaf) open(o);
+    else {
+      focus = o.id;
+      render();
+    }
+  });
+}
+function burst(o, w) {
+  const a = A.get(o.id);
+  if (!a || a.x == null) return;
+  a.die = true;
+  a.seed = (o.id * 1.7) % 9;
+  if (still) {
+    A.delete(o.id);
+    return;
+  }
+  for (let i = 0; i < 14 + w * 10 && sparks.length < 220; i++) {
+    const n = Math.random() * 6.28,
+      v = a.R * (0.8 + Math.random());
+    sparks.push({
+      x: a.x + Math.cos(n) * a.R,
+      y: a.y + Math.sin(n) * a.R,
+      vx: Math.cos(n) * v,
+      vy: Math.sin(n) * v,
+      l: 1,
+      r: Math.max(1.6, a.R * 0.08),
+      o: 0,
+      f: 1,
+      ty: a.y + a.R * 0.6,
+    });
+  }
+}
+function change(msg, fn) {
+  undoS = JSON.stringify(S);
+  fn();
+  save();
+  render();
+  toast(msg, true);
+}
+let tt;
+function toast(m, u) {
+  $('tmsg').textContent = m;
+  $('undo').hidden = !u;
+  $('toast').hidden = false;
+  clearTimeout(tt);
+  tt = setTimeout(() => ($('toast').hidden = true), u ? 6000 : 4500);
+}
+function close(o) {
+  const w = 1 + o.c.length * 0.7,
+    f = find(o.id);
+  if (!f) return;
+  burst(o, w);
+  surge = Math.min(0.7, surge + 0.14 + 0.09 * w);
+  if (!still) wave = 3.2;
+  let m = 'Closed. That flame is back in your current.';
+  change(m, () => {
+    o.s = 'done';
+    o.done = day();
+    o.w = w;
+    S.gain = Math.min(0.4, S.gain + 0.025 * w);
+  });
+  if (f.p && !kids(f.p).length) {
+    const g = find(f.p.id).p;
+    focus = g ? g.id : null;
+    render();
+    toast('Everything inside is closed. Hold ' + f.p.n.toLowerCase() + ' to close it too.', true);
+  }
+}
+/* ---------- the past: closed loops downstream of today ---------- */
+let PA = [],
+  DS = [],
+  PH = 0,
+  PT = 1,
+  PR = [],
+  PD = [],
+  PB = 0;
+function closedOn() {
+  const m = {};
+  walk(S.t, (o, p) => {
+    if (o.s === 'done' && o.done != null)
+      (m[o.done] ??= []).push({ n: o.n, p: p?.n, w: o.w || 1 + o.c.length * 0.7 });
+  });
+  return m;
+}
+function past() {
+  const d = day(),
+    m = closedOn(),
+    days = [
+      ...new Set(
+        [
+          ...Object.keys(m),
+          ...Object.keys(S.hist).filter((k) => S.hist[k] > 0),
+          ...S.log.map((l) => l.d),
+        ].map(Number),
+      ),
+    ]
+      .filter((k) => k <= d && k > d - 60)
+      .sort((a, b) => b - a),
+    box = $('past');
+  box.textContent = '';
+  PA = [];
+  DS = [];
+  let y = 0;
+  box.style.setProperty('--o', Math.round(U * 0.15) + 'px');
+  if (days[0] !== d) days.unshift(d);
+  for (const k of days) {
+    const it = m[k] || [],
+      rp = S.hist[k] || 0,
+      ls = S.log.filter((l) => l.d === k),
+      mn = ls.reduce((a, l) => a + (l.m || 0), 0),
+      h = document.createElement('h2'),
+      sm = document.createElement('small');
+    h.textContent = k === d ? 'Today' : k === d - 1 ? 'Yesterday' : fmt(k);
+    if (k === d) h.className = 'now';
+    const t =
+      [
+        it.length ? it.length + ' closed' : '',
+        rp ? rp + ' repeating done' : '',
+        mn ? mn + ' min focused' : '',
+        ls.some((l) => l.v === 3) ? 'got lost in it' : '',
+      ]
+        .filter(Boolean)
+        .join(', ') || (k === d ? 'Nothing closed yet' : '');
+    sm.textContent = t;
+    h.append(sm);
+    h.style.top = y + 'px';
+    box.append(h);
+    DS.push({ y, k, t });
+    PA.push({ y: y + 20, w: rp * 0.3 + (ls.some((l) => l.v === 3) ? 1 : 0), h: 1 });
+    y += 62;
+    it.forEach((o, i) => {
+      const e = document.createElement('span');
+      e.className = i % 2 ? 'r' : 'l';
+      e.textContent = o.n;
+      e.style.top = y + 'px';
+      box.append(e);
+      PA.push({ y: y + 10, w: o.w, g: i % 2 ? 1 : -1 });
+      y += 44;
+    });
+    y += 22;
+  }
+  PT = PA.reduce((a, p) => a + p.w, 0);
+  PH = days.length > 1 || PA.some((p) => p.w) ? Math.max(0, y - H * 0.14) : 0;
+}
+const todayY = () => H * 0.68 + Math.max(92, U * 0.3) + scr;
+const fuel = (w) => {
+  if (!PT) return 1;
+  let a = 0;
+  for (const p of PA) a += p.w * Math.max(0, Math.min(1, (p.y - w) / 90 + 0.5));
+  return 0.42 + (0.58 * a) / PT;
+};
+function rideBack() {
+  const d = day(),
+    m = closedOn(),
+    box = $('back2');
+  box.textContent = '';
+  PR = [];
+  PD = [];
+  let c = -0.95,
+    g = 1,
+    tot = 0;
+  for (const h of DS) {
+    const el = document.createElement('div'),
+      sm = document.createElement('small');
+    el.className = 'dy';
+    el.textContent = h.k === d ? 'Earlier today' : h.k === d - 1 ? 'Yesterday' : fmt(h.k);
+    const it = m[h.k] || [];
+    sm.textContent = it.length ? it.length + ' closed' : h.t;
+    el.append(sm);
+    if (h.k === d && !it.length && !S.hist[d]) continue;
+    box.append(el);
+    PD.push({ i: c, k: h.k, t: h.t, el });
+    tot += (S.hist[h.k] || 0) * 0.3;
+    c -= it.length ? 0.5 : 0.75;
+    for (const o of it) {
+      const e = document.createElement('div');
+      e.className = 'it2';
+      e.textContent = o.n;
+      box.append(e);
+      g = -g;
+      PR.push({ i: c, w: o.w, g, el: e });
+      tot += o.w;
+      c -= 0.62;
+    }
+    c -= 0.2;
+  }
+  PB = PD.length ? Math.min(0, PR.at(-1)?.i ?? PD.at(-1).i) : 0;
+  let a = tot;
+  for (const p of PR) {
+    a -= p.w;
+    p.f = 0.45 + (0.55 * Math.max(0, a)) / (tot || 1);
+  }
+  box.style.visibility = 'hidden';
+}
+let FK = [];
+const fuelRide = (y) => {
+  if (!FK.length) return 1;
+  if (y >= FK[0][0]) return FK[0][1];
+  for (let i = 1; i < FK.length; i++)
+    if (y >= FK[i][0]) {
+      const a = FK[i],
+        b = FK[i - 1];
+      return a[1] + ((b[1] - a[1]) * (y - a[0])) / (b[0] - a[0] || 1);
+    }
+  return 1;
+};
+function placeBack() {
+  const box = $('back2'),
+    on = !up && !focus && vw < 0.3 && adv < -0.02;
+  box.style.visibility = on ? 'visible' : 'hidden';
+  if (!on) return;
+  for (const p of PD) {
+    const y = rideAt(p.i - adv),
+      q = (y - hz0()) / (SL[0] * H - hz0());
+    p.el.style.opacity = Math.max(0, Math.min(1, (q - 0.3) * 5));
+    p.el.style.display = q < 0.3 || y > H ? 'none' : 'block';
+    p.el.style.transform = `translateY(${y}px)`;
+  }
+  for (const p of PR) {
+    const y = rideAt(p.i - adv),
+      q = (y - hz0()) / (SL[0] * H - hz0());
+    if (q < 0.22 || y > H + 30) {
+      p.el.style.display = 'none';
+      continue;
+    }
+    p.el.style.display = 'block';
+    p.el.style.opacity = Math.min(1, (q - 0.22) * 6);
+    const x = mid(y) + p.g * (rw(y) + U * 0.1 * q + 14);
+    p.el.style.textAlign = p.g > 0 ? 'left' : 'right';
+    p.el.style.transform = `translate(${x}px,${y}px) translate(${p.g > 0 ? 0 : -100}%,-50%)`;
+    p.el.style.maxWidth = Math.max(70, Math.min(150, (p.g > 0 ? W - x : x) - 12)) + 'px';
+  }
+}
+let seenR = '';
+function whereRide() {
+  if (up || focus || S.ses) return;
+  let h = null;
+  if (adv < -0.6) for (const p of PD) if (p.i >= adv - 0.55) h = p;
+  const k = h ? h.k + '' : 'now';
+  if (k === seenR) return;
+  const was = seenR;
+  seenR = k;
+  if (h) {
+    $('ttl').textContent = h.k === day() ? 'Today' : fmt(h.k);
+    $('sub').textContent = h.t;
+  } else if (was && was !== 'now') render();
+}
+function week() {
+  const d = day(),
+    m = closedOn(),
+    c = (a, b) => {
+      let n = 0;
+      for (let k = a; k <= b; k++) n += (m[k] || []).length;
+      return n;
+    },
+    x = c(d - 6, d),
+    y = c(d - 13, d - 7);
+  return x + ' closed this week' + (y ? ', ' + y + ' the week before' : '');
+}
+let seen = '';
+function where() {
+  if (!up || focus || !DS.length) return;
+  const w = H * 0.5 - todayY();
+  let k = null;
+  if (w > -40) for (const x of DS) if (x.y <= w + 40) k = x;
+  const key = k ? k.k + '' : 'now';
+  if (key === seen) return;
+  seen = key;
+  const back = !!k && k.k !== day();
+  $('ttl').textContent = k ? (back ? fmt(k.k) : 'Today') : S.off ? fmt(day()) : 'Today';
+  $('sub').textContent = back ? k.t : week();
+  $('en').textContent = back
+    ? 'To today'
+    : inFlow()
+      ? 'In flow'
+      : ['Check in', 'Low', 'Okay', 'Good'][mood()];
+}
+/* ---------- rise up: button, pinch, drag ---------- */
+let glide = false;
+function rise(on) {
+  if (up === on || S.ses) return;
+  up = on;
+  vel = 0;
+  focus = null;
+  render();
+  scr = 0;
+  if (on && !still && PH > 120) {
+    scr = -Math.min(PH, H * 1.7);
+    glide = true;
+    seen = '';
+    where();
+  } else glide = false;
+}
+$('up').onclick = () => rise(!up);
+let toNow = false,
+  drag = null,
+  moved = false,
+  stopHold = null;
+const pts = new Map(),
+  stg = $('stage');
+stg.addEventListener(
+  'pointerdown',
+  (e) => {
+    moved = false;
+    if (e.target.closest('header,nav,#sbar,#toast')) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    vel = 0;
+    glide = false;
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      drag = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+      stopHold?.();
+    } else if (!focus && !S.ses) {
+      av = 0;
+      toNow = false;
+      drag = { y: e.clientY, t: e.timeStamp, y0: e.clientY };
+    }
+  },
+  true,
+);
+addEventListener('pointermove', (e) => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (!drag) return;
+  if (drag.pinch) {
+    if (pts.size < 2) return;
+    const [a, b] = [...pts.values()],
+      k = Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.pinch;
+    if (k < 0.78 || k > 1.28) {
+      moved = true;
+      drag = null;
+      if (k < 1 && focus) {
+        const f = find(focus);
+        focus = f && f.p ? f.p.id : null;
+        render();
+      } else if (k < 1) rise(true);
+      else if (up) rise(false);
+    }
+    return;
+  }
+  if (!moved && Math.abs(e.clientY - drag.y0) > 7) {
+    moved = true;
+    stopHold?.();
+  }
+  if (moved && !up) {
+    const dt = Math.max(1, e.timeStamp - drag.t),
+      k = (e.clientY - drag.y) / (H * 0.2);
+    adv = Math.max(PB, Math.min(Math.max(0, roots().length - 1), adv + k));
+    av = av * 0.6 + (k / dt) * 400;
+    drag.y = e.clientY;
+    drag.t = e.timeStamp;
+    if (still) frame(0.016);
+  } else if (moved) {
+    const dt = Math.max(1, e.timeStamp - drag.t);
+    vel = vel * 0.6 + ((e.clientY - drag.y) / dt) * 400;
+    scr = Math.max(-PH, Math.min(maxScr(), scr + e.clientY - drag.y));
+    drag.y = e.clientY;
+    drag.t = e.timeStamp;
+    if (still) frame(0.016);
+  }
+});
+for (const n of ['pointerup', 'pointercancel'])
+  addEventListener(n, (e) => {
+    pts.delete(e.pointerId);
+    if (!pts.size) {
+      drag = null;
+      if (still && moved) frame(0.016);
+      setTimeout(() => (moved = false), 60);
+    }
+  });
+stg.addEventListener(
+  'click',
+  (e) => {
+    if (moved && e.target.closest('.lp')) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  },
+  true,
+);
+stg.addEventListener(
+  'wheel',
+  (e) => {
+    if (focus || S.ses) return;
+    if (!up) {
+      toNow = false;
+      av = 0;
+      adv = Math.max(PB, Math.min(Math.max(0, roots().length - 1), adv - e.deltaY / (H * 0.3)));
+      if (still) frame(0.016);
+      return;
+    }
+    glide = false;
+    scr = Math.max(-PH, Math.min(maxScr(), scr - e.deltaY));
+    if (still) frame(0.016);
+  },
+  { passive: true },
+);
+addEventListener('keydown', (e) => {
+  if (focus || up || S.ses || document.querySelector('dialog[open]') || !/^Arrow(Up|Down)$/.test(e.key))
+    return;
+  e.preventDefault();
+  toNow = false;
+  av = 0;
+  adv = Math.max(
+    PB,
+    Math.min(
+      Math.max(0, roots().length - 1),
+      (adv < -0.5 ? adv : Math.round(adv)) + (e.key === 'ArrowUp' ? 0.55 : -0.55),
+    ),
+  );
+  if (still) frame(0.016);
+});
+/* ---------- sheets ---------- */
+const dl = $('dOne');
+function open(o) {
+  sel = o.id;
+  $('nm').value = o.n;
+  $('nt').value = o.note || '';
+  sheet();
+  dl.showModal();
+}
+function sheet() {
+  const f = find(sel);
+  if (!f) return;
+  const o = f.o,
+    n = count(o),
+    d = day();
+  $('st').textContent =
+    (dueText(o) ? 'Due ' + (late(o) ? fmt(o.due) + ', ' + dueText(o) : dueText(o)) + '. ' : '') +
+    (late(o) ? 'A new date calms it right away. ' : '') +
+    (n ? n + ' still open inside. Close those first.' : '');
+  $('brep').hidden = !!f.p || o.c.length > 0;
+  $('bclose').hidden = n > 0;
+  $('dt').value = o.due == null ? '' : new Date(o.due * DAY).toISOString().slice(0, 10);
+  chips(
+    'due',
+    [
+      ['No date', null],
+      ['Today', d],
+      ['Tomorrow', d + 1],
+      ['Next week', d + 7],
+    ],
+    o.due,
+    (v) => {
+      o.due = v;
+      save();
+      render();
+      sheet();
+    },
+  );
+  $('arb').hidden = !!f.p;
+  chips('ar', [...S.areas.map((a) => [a, a]), ['None', null]], o.area || null, (v) => {
+    o.area = v;
+    save();
+    render();
+    sheet();
+  });
+  chips(
+    'foc',
+    [10, 25, 40].map((m) => [m + ' min', m]),
+    [25, 10, 25, 40][mood()],
+    (m) => {
+      dl.close();
+      startSes(o, m);
+    },
+  );
+  $('wh').value = '';
+  chips(
+    'park',
+    [
+      ['Tomorrow', d + 1],
+      ['Next week', d + 7],
+      ['Next month', d + 30],
+    ],
+    -1,
+    (v) => {
+      dl.close();
+      burst(o, 0);
+      if (focus === o.id) focus = f.p ? f.p.id : null;
+      change('Parked until ' + fmt(v) + '. It stops drawing from you.', () => {
+        o.s = 'parked';
+        o.wake = v;
+        if (o.due != null && o.due < v) o.due = v;
+      });
+    },
+  );
+}
+function chips(id, a, cur, fn) {
+  $(id).replaceChildren(
+    ...a.map(([t, v]) => {
+      const b = document.createElement('button');
+      b.textContent = t;
+      if (id !== 'park') b.setAttribute('aria-pressed', v === cur);
+      b.onclick = () => fn(v);
+      return b;
+    }),
+  );
+}
+$('nm').oninput = (e) => {
+  const f = find(sel);
+  if (f && e.target.value.trim()) {
+    f.o.n = e.target.value.trim();
+    save();
+    render();
+  }
+};
+$('nt').oninput = (e) => {
+  const f = find(sel);
+  if (f) {
+    f.o.note = e.target.value;
+    save();
+    render();
+  }
+};
+$('dt').onchange = (e) => {
+  const f = find(sel);
+  if (f) {
+    f.o.due = e.target.value ? Math.round(Date.parse(e.target.value) / DAY) : null;
+    save();
+    render();
+    sheet();
+  }
+};
+$('bclose').onclick = () => {
+  dl.close();
+  close(find(sel).o);
+};
+$('blet').onclick = () => {
+  const f = find(sel);
+  dl.close();
+  burst(f.o, 0);
+  if (focus === f.o.id) focus = f.p ? f.p.id : null;
+  change('Let go. It no longer needs you.', () => {
+    f.o.s = 'gone';
+  });
+};
+/* ---------- repeating loops ---------- */
+const dr = $('dRep');
+let ed = null,
+  rOld = null;
+function repSheet() {
+  $('rlist').hidden = false;
+  $('redit').hidden = true;
+  repList();
+  if (!dr.open) dr.showModal();
+}
+function repList() {
+  const d = day(),
+    a = reps(),
+    on = a.filter((o) => repOn(o, d)),
+    off = a.filter((o) => !repOn(o, d)),
+    box = $('rbody'),
+    now = document.activeElement?.dataset?.r;
+  box.textContent = '';
+  $('rsub').textContent = !a.length
+    ? 'Things you do again and again. They never pile up or go overdue.'
+    : on.length
+      ? on.filter((o) => o.on === d).length + ' of ' + on.length + ' done today'
+      : 'Nothing today.';
+  const row = (o, t) => {
+    const li = document.createElement('li');
+    li.className = 'it';
+    const b = document.createElement(t ? 'button' : 'div');
+    b.className = t ? 'ck' : 'nm';
+    if (t) {
+      b.dataset.r = o.id;
+      b.setAttribute('aria-pressed', o.on === d);
+      b.append(document.createElement('i'));
+      b.onclick = () => {
+        daily(o);
+        repList();
+      };
+    }
+    const w = document.createElement('span'),
+      m = document.createElement('small');
+    w.textContent = o.n;
+    m.textContent =
+      repText(o) +
+      (t
+        ? repN(o) && o.on != null && o.on !== d
+          ? ', last ' + fmt(o.on)
+          : ''
+        : ', next ' + fmt(repNext(o, d)));
+    w.append(m);
+    b.append(w);
+    const e = document.createElement('button');
+    e.textContent = 'Edit';
+    e.setAttribute('aria-label', 'Edit ' + o.n);
+    e.onclick = () => edit(o);
+    li.append(b, e);
+    return li;
+  };
+  for (const [h, x, t] of [
+    ['', on, 1],
+    ['Not today', off, 0],
+  ])
+    if (x.length) {
+      if (h) {
+        const q = document.createElement('h3');
+        q.textContent = h;
+        box.append(q);
+      }
+      const ul = document.createElement('ul');
+      ul.append(...x.map((o) => row(o, t)));
+      box.append(ul);
+    }
+  if (now) box.querySelector(`[data-r="${now}"]`)?.focus({ preventScroll: true });
+}
+function edit(o) {
+  const p = o?.rep;
+  ed = {
+    id: o?.id,
+    kind: !p || p === ALL ? 'day' : p === 'n:2' ? 'alt' : p[0] === 'n' ? 'n' : 'd',
+    days: p && p[0] === 'd' && p !== ALL ? p.slice(2) : '',
+    n: p && p[0] === 'n' && p !== 'n:2' ? +p.slice(2) : 3,
+    was: !!p,
+  };
+  $('rmsg').hidden = true;
+  $('rh').textContent = ed.was ? 'Change this loop' : 'New repeating loop';
+  $('rn').value = o ? o.n : '';
+  $('rdel').hidden = !ed.was;
+  $('rlist').hidden = true;
+  $('redit').hidden = false;
+  if (!dr.open) dr.showModal();
+  dr.scrollTop = 0;
+  draw();
+}
+const edRep = () =>
+  ed.kind === 'day'
+    ? ALL
+    : ed.kind === 'alt'
+      ? 'n:2'
+      : ed.kind === 'n'
+        ? 'n:' + ed.n
+        : 'd:' + [...ed.days].sort().join('');
+function press(box, a) {
+  box.replaceChildren(
+    ...a.map(([t, on, fn, l], i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = t;
+      if (l) b.setAttribute('aria-label', l);
+      b.setAttribute('aria-pressed', on);
+      b.onclick = () => {
+        fn();
+        draw();
+        box.children[i].focus();
+      };
+      return b;
+    }),
+  );
+}
+function draw() {
+  press(
+    $('rk'),
+    [
+      ['Every day', 'day'],
+      ['Every other day', 'alt'],
+      ['Certain days', 'd'],
+      ['Every few days', 'n'],
+    ].map(([t, k]) => [t, ed.kind === k, () => (ed.kind = k)]),
+  );
+  $('wdays').hidden = ed.kind !== 'd';
+  $('rstep').hidden = ed.kind !== 'n';
+  press(
+    $('wdays'),
+    DN.map((t, i) => [
+      t.slice(0, 2),
+      ed.days.includes(i),
+      () => {
+        ed.days = ed.days.includes(i) ? ed.days.replace(i, '') : ed.days + i;
+      },
+      t,
+    ]),
+  );
+  $('rnum').textContent = 'Every ' + ed.n + ' days';
+  const d = day(),
+    o = { rep: edRep(), on: ed.id ? find(ed.id)?.o.on : null };
+  if (o.rep === 'd:') {
+    $('rprev').textContent = 'Pick at least one day.';
+    return;
+  }
+  const f = repOn(o, d) ? d : repNext(o, d);
+  $('rprev').textContent =
+    (f === d ? 'Starts today' : 'Next on ' + fmt(f)) +
+    '.' +
+    (repN(o) ? ' It counts from the last time you did it, so if you miss a day it just waits for you.' : '');
+}
+$('rless').onclick = () => {
+  ed.n = Math.max(3, ed.n - 1);
+  draw();
+};
+$('rmore').onclick = () => {
+  ed.n = Math.min(90, ed.n + 1);
+  draw();
+};
+$('redit').onsubmit = (e) => {
+  e.preventDefault();
+  const n = $('rn').value.trim(),
+    rep = edRep();
+  if (!n) {
+    $('rn').focus();
+    $('rprev').textContent = 'Give it a name first.';
+    return;
+  }
+  if (rep === 'd:') return;
+  const f = ed.id && find(ed.id);
+  if (f) {
+    f.o.n = n;
+    f.o.rep = rep;
+    f.o.due = null;
+  } else S.t.push(mk(n, { rep }));
+  save();
+  render();
+  repSheet();
+};
+$('rdel').onclick = () => {
+  const o = find(ed.id).o;
+  rOld = o;
+  o.s = 'gone';
+  save();
+  render();
+  repSheet();
+  $('rmsg').firstChild.textContent = o.n + ' removed.';
+  $('rmsg').hidden = false;
+};
+$('rundo').onclick = () => {
+  if (rOld) rOld.s = 'open';
+  $('rmsg').hidden = true;
+  save();
+  render();
+  repList();
+};
+$('rback').onclick = repSheet;
+$('radd').onclick = () => edit();
+$('rep').onclick = () => {
+  $('rmsg').hidden = true;
+  repSheet();
+};
+$('brep').onclick = () => {
+  const o = find(sel).o;
+  dl.close();
+  edit(o);
+};
+$('fwh').onsubmit = (e) => {
+  e.preventDefault();
+  const f = find(sel),
+    w = $('wh')
+      .value.trim()
+      .replace(/^(when|until|if)\s+/i, '');
+  if (!w) {
+    $('wh').focus();
+    return;
+  }
+  dl.close();
+  burst(f.o, 0);
+  if (focus === f.o.id) focus = f.p ? f.p.id : null;
+  change('Parked until ' + w + '. Wake it under Find.', () => {
+    f.o.s = 'parked';
+    f.o.wake = null;
+    f.o.when = w;
+  });
+};
+$('bin').onclick = () => {
+  dl.close();
+  openAdd(sel);
+};
+function openAdd(id) {
+  addTo = id;
+  const f = id && find(id);
+  $('where').textContent = f ? 'Goes inside ' + f.o.n.toLowerCase() : 'Goes into Today';
+  $('idea').hidden = !!f;
+  $('txt').value = '';
+  draft = null;
+  $('pv').textContent = '';
+  $('dAdd').showModal();
+}
+const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const DP = '(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)',
+  RP = new RegExp(
+    '\\s*\\b(every other day|every \\d+ days|every ?day|daily|every (?:morning|night|evening)|(?:every |on )?(?:weekdays?|weekends?)|every ' +
+      DP +
+      '(?:(?:,? and |, ?| ?& ?)' +
+      DP +
+      ')*)\\b[.!]?\\s*',
+    'i',
+  );
+function one(s) {
+  let due = null,
+    rep = null;
+  s = s
+    .replace(RP, (m, w) => {
+      w = w.toLowerCase();
+      const k = w.match(/\d+/),
+        ds = WD.map((x, i) => (w.includes(x) ? i : '')).join('');
+      rep =
+        /other/.test(w) || (k && +k[0] === 2)
+          ? 'n:2'
+          : k && +k[0] > 2
+            ? 'n:' + Math.min(90, k[0])
+            : ds
+              ? 'd:' + ds
+              : /weekday/.test(w)
+                ? 'd:12345'
+                : /weekend/.test(w)
+                  ? 'd:06'
+                  : ALL;
+      return ' ';
+    })
+    .trim();
+  s = s
+    .replace(
+      /\s*\b(?:by |due |on )?(today|tonight|tomorrow|next week|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b[.!]?\s*$/i,
+      (m, w) => {
+        w = w.toLowerCase();
+        const d = day();
+        due = /^to(day|night)/.test(w)
+          ? d
+          : w === 'tomorrow'
+            ? d + 1
+            : w === 'next week'
+              ? d + 7
+              : d + ((WD.indexOf(w) - new Date(d * DAY).getUTCDay() + 7) % 7 || 7);
+        return '';
+      },
+    )
+    .trim()
+    .replace(/[.,]$/, '');
+  return s ? mk(s[0].toUpperCase() + s.slice(1), rep ? { rep } : { due }) : rep ? { rep, only: true } : null;
+}
+function parse(t) {
+  return t
+    .split('\n')
+    .flatMap((l) => {
+      const i = l.search(/:(?!\d)/);
+      if (i < 1) return one(l);
+      const o = one(l.slice(0, i)),
+        c = l
+          .slice(i + 1)
+          .split(/,|;/)
+          .map((x) => one(x.replace(/^\s*and\s+/i, '')))
+          .filter((k) => k && k.n);
+      if (!o) return c;
+      if (o.rep) return c.map((k) => ({ ...k, rep: k.rep || o.rep, due: null }));
+      o.c = c.map((k) => ({ ...k, rep: undefined }));
+      return o;
+    })
+    .filter((o) => o && o.n);
+}
+let draft = null;
+function preview() {
+  const a = draft || parse($('txt').value);
+  const ul = document.createElement('ul');
+  walk(a, (o, p, l) => {
+    const li = document.createElement('li');
+    li.style.paddingLeft = l * 20 + 'px';
+    li.textContent = o.n + (o.rep ? ', ' + repText(o) : o.due != null ? ', ' + dueText(o) : '');
+    ul.append(li);
+  });
+  $('pv').replaceChildren(ul);
+}
+$('txt').oninput = () => {
+  draft = null;
+  preview();
+};
+function commit(s) {
+  const a = draft || parse($('txt').value);
+  if (!a.length) {
+    $('txt').focus();
+    return;
+  }
+  $('dAdd').close();
+  change(
+    s === 'idea'
+      ? 'Saved as a star overhead.'
+      : a.every((o) => o.rep)
+        ? 'Added. It comes back fresh each time.'
+        : a.length > 1
+          ? a.length + ' loops added.'
+          : 'Added. It forks off your current until you close it.',
+    () => {
+      const f = addTo && find(addTo);
+      if (s) a.forEach((o) => (o.s = s));
+      if (addTo) a.forEach((o) => delete o.rep);
+      (f ? f.o.c : S.t).push(...a);
+      if (f) focus = f.o.id;
+    },
+  );
+}
+$('fAdd').onsubmit = (e) => {
+  e.preventDefault();
+  commit();
+};
+$('idea').onclick = () => commit('idea');
+$('add').onclick = () => openAdd(focus);
+$('back').onclick = () => {
+  const f = find(focus);
+  focus = f && f.p ? f.p.id : null;
+  render();
+};
+$('ttl').parentNode.onclick = () => {
+  const f = focus && find(focus);
+  if (f) open(f.o);
+};
+function list() {
+  const q = $('q').value.trim().toLowerCase(),
+    box = $('res');
+  box.textContent = '';
+  for (const [s, h] of [
+    ['open', 'Open'],
+    ['rep', 'Repeating'],
+    ['parked', 'Parked'],
+    ['idea', 'Ideas'],
+    ['done', 'Closed'],
+  ]) {
+    const ul = document.createElement('ul');
+    walk(S.t, (o, p, l) => {
+      if ((o.rep && o.s === 'open' ? 'rep' : o.s) !== s || (s === 'open' && p && !alive(o))) return;
+      if (q && !(o.n + ' ' + o.note).toLowerCase().includes(q)) return;
+      const li = document.createElement('li');
+      li.className = 'it';
+      li.style.paddingLeft = (s === 'open' && !q ? l * 18 : 0) + 'px';
+      const b = document.createElement('button');
+      b.className = 'nm';
+      b.textContent = o.n;
+      const m = document.createElement('small');
+      m.textContent = [
+        !p && o.area ? o.area : '',
+        q && p ? 'in ' + p.n.toLowerCase() : '',
+        s === 'parked'
+          ? o.wake == null
+            ? 'when ' + (o.when || 'you wake it')
+            : 'wakes ' + fmt(o.wake)
+          : s === 'done'
+            ? o.done == null
+              ? 'closed'
+              : 'closed ' + fmt(o.done)
+            : o.rep
+              ? repText(o)
+              : meta(o),
+        o.note,
+      ]
+        .filter(Boolean)
+        .join('. ');
+      if (late(o) && s === 'open') m.className = 'od';
+      if (m.textContent) b.append(m);
+      b.onclick = () => {
+        $('dList').close();
+        if (s === 'rep') {
+          edit(o);
+          return;
+        }
+        if (s === 'open') {
+          focus = kids(o).length ? o.id : p ? p.id : null;
+          render();
+          open(o);
+        } else open(o);
+      };
+      li.append(b);
+      if (s !== 'open' && s !== 'rep') {
+        const w = document.createElement('button');
+        w.textContent = s === 'idea' ? 'Pull down' : s === 'parked' ? 'Wake' : 'Reopen';
+        w.onclick = () => {
+          o.s = 'open';
+          o.when = null;
+          let c = find(o.id).p;
+          while (c) {
+            c.s = 'open';
+            c = find(c.id).p;
+          }
+          save();
+          render();
+          list();
+        };
+        li.append(w);
+      }
+      ul.append(li);
+    });
+    if (ul.children.length) {
+      const t = document.createElement('h3');
+      t.textContent = h;
+      box.append(t, ul);
+    }
+  }
+  if (!box.children.length) {
+    const p = document.createElement('p');
+    p.textContent = q
+      ? $('ask').hidden
+        ? 'Nothing matches.'
+        : 'No exact match. Try asking instead.'
+      : 'No loops yet.';
+    box.append(p);
+  }
+}
+const alive = (o) => {
+  let c = find(o.id).p;
+  while (c) {
+    if (c.s !== 'open') return false;
+    c = find(c.id).p;
+  }
+  return true;
+};
+$('blist').onclick = () => {
+  $('q').value = '';
+  $('ans').hidden = true;
+  list();
+  $('dList').showModal();
+};
+$('q').oninput = list;
+$('clr').onclick = () => {
+  ds.close();
+  focus = null;
+  change('All clear.', () => {
+    S.t = [];
+    S.smp = false;
+    S.off = 0;
+    S.last = day();
+    S.carry = S.gain = 0;
+    S.log = [];
+    S.hist = {};
+    S.mood = S.flow = null;
+  });
+};
+$('smp').onclick = () => {
+  ds.close();
+  focus = null;
+  change('Samples are back.', samples);
+};
+$('mot').onclick = () => {
+  still = !still;
+  $('mot').setAttribute('aria-pressed', still);
+  if (!still) go();
+  else if (gl) frame(0.016);
+};
+$('mot').setAttribute('aria-pressed', still);
+$('skip').onclick = () => {
+  ds.close();
+  undoS = JSON.stringify(S);
+  S.off++;
+  dawn();
+  render();
+  toast("A new morning. A little of yesterday's flame carried over.", true);
+  checkIn(true);
+};
+$('undo').onclick = () => {
+  if (undoS) {
+    S = JSON.parse(undoS);
+    undoS = null;
+    fill();
+    paintTheme();
+    for (const [id, a] of A) if (a.die) A.delete(id);
+    save();
+    render();
+  }
+  $('toast').hidden = true;
+};
+for (const b of document.querySelectorAll('[data-x]')) b.onclick = () => b.closest('dialog').close();
+for (const d of document.querySelectorAll('dialog'))
+  d.addEventListener('click', (e) => {
+    if (e.target === d) d.close();
+  });
+/* ---------- energy ---------- */
+function three(id, a, cur, fn) {
+  $(id).replaceChildren(
+    ...a.map((t, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = t;
+      b.setAttribute('aria-pressed', cur === i + 1);
+      b.onclick = () => fn(i + 1);
+      return b;
+    }),
+  );
+}
+function checkIn(first) {
+  if (first && mood()) return;
+  const d = day();
+  three('moods', ['Low', 'Okay', 'Good'], mood(), (v) => {
+    S.mood = { d, v };
+    save();
+    render();
+    surge = Math.max(surge, 0.1 * v);
+    if (!still) wave = 3.2;
+    if (first) {
+      $('dEn').close();
+      toast(
+        [
+          '',
+          'Just two loops today. The rest can wait.',
+          'Steady. A few loops at a time.',
+          'Strong current today. A good day for a big one.',
+        ][v],
+      );
+    } else checkIn();
+  });
+  $('enb').hidden = $('far').hidden = !!first;
+  $('enx').textContent = first ? 'Not now' : 'Done';
+  $('enp').textContent = first
+    ? 'This sets how strong your river runs and how much it shows you.'
+    : inFlow()
+      ? 'You got lost in something today, so the river is running fuller.'
+      : '';
+  if (!first) {
+    const box = $('enb'),
+      m = {},
+      w = {};
+    let tot = 0;
+    for (const o of roots()) {
+      const k = o.area || 'No area',
+        v = drain(o);
+      m[k] = (m[k] || 0) + v;
+      tot += v;
+    }
+    walk(S.t, (o) => {
+      if (o.s === 'done' && o.done > d - 7) {
+        const k = rootOf(o.id)?.area || 'No area';
+        w[k] = (w[k] || 0) + 1;
+      }
+    });
+    box.textContent = '';
+    const h = document.createElement('h3');
+    h.textContent = tot ? "What's pulling on you" : 'Nothing is pulling on you';
+    box.append(h);
+    for (const k of [...new Set([...Object.keys(m), ...Object.keys(w)])].sort(
+      (a, b) => (m[b] || 0) - (m[a] || 0),
+    )) {
+      const p = Math.round(((m[k] || 0) / (tot || 1)) * 100),
+        r = document.createElement('div'),
+        n = document.createElement('span'),
+        b = document.createElement('div'),
+        s = document.createElement('small');
+      r.className = 'bar';
+      n.textContent = k;
+      b.style.width = Math.max(2, p) + '%';
+      s.textContent = p + '% of the pull' + (w[k] ? ', ' + w[k] + ' closed this week' : '');
+      r.append(n, b, s);
+      box.append(r);
+    }
+    const by = {};
+    for (const l of S.log)
+      if (l.a) {
+        const x = (by[l.a] ??= [0, 0]);
+        x[0]++;
+        if (l.v === 3) x[1]++;
+      }
+    const best = Object.entries(by)
+      .filter(([, x]) => x[0] >= 3 && x[1] >= 2)
+      .sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0])[0];
+    if (best) {
+      const p = document.createElement('p');
+      p.textContent =
+        'You get lost most in ' + best[0] + ': ' + best[1][1] + ' of ' + best[1][0] + ' sessions.';
+      box.append(p);
+    }
+  }
+  if (!$('dEn').open) $('dEn').showModal();
+}
+const ab = $('dAb');
+function about() {
+  $('abgo').textContent = S.about ? 'Done' : S.smp ? 'Explore with samples' : 'Start';
+  $('abfresh').hidden = !!S.about || !S.smp;
+  ab.showModal();
+  ab.scrollTop = 0;
+  $('h1ab').focus({ preventScroll: true });
+}
+ab.addEventListener('close', () => {
+  if (!S.about) {
+    S.about = 1;
+    stash();
+    if (!mood()) checkIn(true);
+  }
+});
+$('abfresh').onclick = () => {
+  $('clr').onclick();
+  $('toast').hidden = true;
+  ab.close();
+};
+$('about').onclick = () => {
+  ds.close();
+  about();
+};
+$('en').onclick = () => {
+  if ($('en').textContent === 'To now') {
+    toNow = true;
+    av = 0;
+    if (still) {
+      adv = 0;
+      frame(0.016);
+    }
+  } else if ($('en').textContent === 'To today') {
+    glide = !still;
+    if (still) {
+      scr = 0;
+      frame(0.016);
+    }
+  } else checkIn();
+};
+$('far').onsubmit = (e) => {
+  e.preventDefault();
+  const n = $('na').value.trim();
+  if (n && !S.areas.some((a) => a.toLowerCase() === n.toLowerCase())) {
+    S.areas.push(n);
+    save();
+    toast(n + ' added.');
+  }
+  $('na').value = '';
+  $('dEn').close();
+};
+/* ---------- focus session ---------- */
+const left = () => (S.ses ? (S.ses.end ? Math.max(0, S.ses.end - Date.now()) : S.ses.left) : 0);
+function startSes(o, m) {
+  S.ses = { id: o.id, len: m, end: Date.now() + m * 6e4, left: 0 };
+  focus = o.id;
+  save();
+  render();
+}
+function sesUI() {
+  const on = !!S.ses;
+  $('stage').classList.toggle('ses', on);
+  $('ses').hidden = $('sbar').hidden = !on;
+  if (!on) return;
+  const o = find(S.ses.id)?.o;
+  if (!o) {
+    S.ses = null;
+    sesUI();
+    return;
+  }
+  $('snm').textContent = S.ses.end ? '' : 'Paused';
+  $('spause').textContent = S.ses.end ? 'Pause' : 'Carry on';
+  clock();
+}
+function clock() {
+  if (!S || !S.ses) return;
+  const t = Math.ceil(left() / 1000);
+  $('clock').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+  if (!t && S.ses.end && !$('dEnd').open) endSes();
+}
+setInterval(clock, 500);
+$('spause').onclick = () => {
+  if (S.ses.end) {
+    S.ses.left = left();
+    S.ses.end = null;
+  } else S.ses.end = Date.now() + S.ses.left;
+  save();
+  render();
+};
+$('fpop').onsubmit = (e) => {
+  e.preventDefault();
+  const o = one($('pop').value);
+  if (!o) return;
+  delete o.rep;
+  o.s = 'idea';
+  S.t.push(o);
+  $('pop').value = '';
+  save();
+  render();
+  toast("Caught it. It's a star now, so you can let it go.");
+};
+let lostV = 0;
+function endSes() {
+  const o = find(S.ses.id).o,
+    m = Math.max(0, Math.round((S.ses.len * 6e4 - left()) / 6e4));
+  S.ses.left = left();
+  S.ses.end = null;
+  S.ses.m = m;
+  lostV = 0;
+  $('endp').textContent = (m ? m + ' min on ' : '') + o.n + '.';
+  $('en2').value = o.note || '';
+  $('eclose').hidden = count(o) > 0;
+  lostUI();
+  $('dEnd').showModal();
+}
+function lostUI() {
+  three('lost', ['Not really', 'A bit', 'Completely'], lostV, (v) => {
+    lostV = v;
+    lostUI();
+  });
+}
+function fin(shut) {
+  const o = find(S.ses.id).o,
+    m = S.ses.m,
+    v = lostV;
+  o.note = $('en2').value;
+  o.min = (o.min || 0) + m;
+  if (m || v) S.log = [...S.log, { d: day(), a: rootOf(o.id)?.area || null, m, v }].slice(-200);
+  if (v === 3) {
+    S.flow = day();
+    S.gain = Math.min(0.4, S.gain + 0.06);
+  }
+  S.ses = null;
+  const p = find(o.id).p;
+  focus = p ? p.id : null;
+  $('dEnd').dataset.ok = 1;
+  $('dEnd').close();
+  save();
+  render();
+  if (shut) close(o);
+  else if (v === 3) {
+    surge = 0.5;
+    if (!still) wave = 3.2;
+    toast('That was flow. Your river runs fuller today.');
+  } else toast('Saved where you left off.');
+}
+$('sdone').onclick = endSes;
+$('eclose').onclick = () => fin(true);
+$('ekeep').onclick = () => fin(false);
+$('dEnd').addEventListener('close', () => {
+  if ($('dEnd').dataset.ok) delete $('dEnd').dataset.ok;
+  else if (S.ses) render();
+});
+/* ---------- on-device helpers: voice, search by meaning, backup ---------- */
+const say = (t) => ($('sy').textContent = t);
+function localBits() {
+  say('Nothing is sent anywhere. Take a full backup now and then.');
+  navigator.storage?.persist?.().catch(() => {});
+  const go = $('ask'),
+    ans = $('ans'),
+    mic = $('mic');
+  go.hidden = false;
+  go.onclick = async () => {
+    const q = $('q').value.trim();
+    ans.hidden = false;
+    if (!q) {
+      ans.textContent = 'Type what you\'re after, like "where did I leave the sauna".';
+      $('q').focus();
+      return;
+    }
+    go.disabled = true;
+    ans.textContent = 'Looking...';
+    const items = [];
+    walk(S.t, (o, p) => {
+      if (o.s !== 'gone')
+        items.push({
+          o,
+          p,
+          text: [
+            o.n,
+            p ? 'part of ' + p.n : '',
+            o.area || '',
+            o.note || '',
+            o.when ? 'waiting for ' + o.when : '',
+          ]
+            .filter(Boolean)
+            .join('. '),
+        });
+    });
+    try {
+      const hits = await searchByMeaning(q, items, (t) => (ans.textContent = t));
+      ans.hidden = hits.length > 0;
+      if (!hits.length) ans.textContent = 'Nothing close to that.';
+      const ul = document.createElement('ul');
+      for (const {
+        item: { o, p },
+      } of hits) {
+        const li = document.createElement('li'),
+          b = document.createElement('button'),
+          m = document.createElement('small');
+        li.className = 'it';
+        b.className = 'nm';
+        b.textContent = o.n;
+        m.textContent = [
+          p ? 'in ' + p.n.toLowerCase() : '',
+          o.s === 'done'
+            ? 'closed ' + fmt(o.done)
+            : o.s === 'parked'
+              ? 'parked'
+              : o.rep
+                ? repText(o)
+                : meta(o),
+          o.note ? 'Left off: ' + o.note : '',
+        ]
+          .filter(Boolean)
+          .join('. ');
+        b.append(m);
+        b.onclick = () => {
+          $('dList').close();
+          if (o.rep) edit(o);
+          else {
+            if (o.s === 'open') {
+              focus = kids(o).length ? o.id : p ? p.id : null;
+              render();
+            }
+            open(o);
+          }
+        };
+        li.append(b);
+        ul.append(li);
+      }
+      $('res').replaceChildren(ul);
+    } catch (e) {
+      console.error(e);
+      ans.textContent = "The search model couldn't load. Check your connection, or search by word above.";
+    }
+    go.disabled = false;
+  };
+  if (canRecord()) {
+    mic.hidden = false;
+    let rec = null;
+    mic.onclick = async () => {
+      const t = $('txt');
+      if (rec) {
+        const r = rec;
+        rec = null;
+        mic.disabled = true;
+        mic.textContent = 'Writing it down...';
+        try {
+          const x = await r.stop((m) => (mic.textContent = m));
+          if (x) {
+            t.value = (t.value + ' ' + x).trim();
+            t.oninput();
+          } else toast("I didn't hear any words.");
+        } catch (e) {
+          console.error(e);
+          toast("Voice couldn't load. Your keyboard's microphone still works.");
+        }
+        mic.disabled = false;
+        mic.textContent = 'Speak';
+        return;
+      }
+      try {
+        rec = await record();
+        mic.textContent = 'Stop and write it down';
+      } catch {
+        toast('The microphone is off for this page.');
+      }
+    };
+    $('dAdd').addEventListener('close', () => {
+      rec?.cancel();
+      rec = null;
+      mic.textContent = 'Speak';
+    });
+  }
+}
+/* ---------- settings: colors, import, export ---------- */
+const ds = $('dSet');
+function themeUI() {
+  const t = { ...DEFAULT, ...S.theme };
+  $('ths').replaceChildren(
+    ...THEMES.map(([n, bg, flame, late]) => {
+      const b = document.createElement('button'),
+        i = document.createElement('i');
+      b.type = 'button';
+      b.style.background = bg;
+      b.style.color = derive({ bg, flame, late }).css['--ink'];
+      i.style.background = `linear-gradient(90deg,${flame} 72%,${late} 72%)`;
+      b.append(i, n);
+      b.setAttribute('aria-pressed', t.bg === bg && t.flame === flame && t.late === late);
+      b.onclick = () => {
+        setTheme({ bg, flame, late });
+        themeUI();
+      };
+      return b;
+    }),
+  );
+  $('cb').value = t.bg;
+  $('cf').value = t.flame;
+  $('cl').value = t.late;
+}
+function setTheme(t) {
+  S.theme = t;
+  paintTheme();
+  save();
+  if (still && gl) frame(0.016);
+}
+for (const [i, k] of [
+  ['cb', 'bg'],
+  ['cf', 'flame'],
+  ['cl', 'late'],
+]) {
+  $(i).oninput = (e) => {
+    S.theme = { ...DEFAULT, ...S.theme, [k]: e.target.value };
+    paintTheme();
+    if (still && gl) frame(0.016);
+  };
+  $(i).onchange = () => {
+    save();
+    themeUI();
+  };
+}
+$('set').onclick = () => {
+  themeUI();
+  $('impr').replaceChildren();
+  $('xmsg').textContent = '';
+  ds.showModal();
+  ds.scrollTop = 0;
+};
+const say2 = (t) => {
+  const p = document.createElement('p');
+  p.textContent = t;
+  $('impr').replaceChildren(p);
+};
+function found(text, name) {
+  let v;
+  try {
+    v = parseFile(text, name);
+  } catch (e) {
+    say2(e instanceof SyntaxError ? "That file looks damaged, so I couldn't read it." : e.message);
+    return;
+  }
+  const a = v.backup ? v.backup.t : v.loops,
+    n = tally(a),
+    box = $('impr'),
+    ul = document.createElement('ul'),
+    row = document.createElement('div');
+  say2(
+    'Found ' +
+      n +
+      (n === 1 ? ' loop' : ' loops') +
+      (name ? ' in ' + name : '') +
+      (v.backup ? '. This is a full backup.' : '.'),
+  );
+  row.className = 'row';
+  for (const o of a.slice(0, 6)) {
+    const li = document.createElement('li');
+    li.textContent = o.n + (o.c.length ? ' (' + tally(o.c) + ' inside)' : '');
+    ul.append(li);
+  }
+  if (a.length > 6) {
+    const li = document.createElement('li');
+    li.textContent = 'and ' + (a.length - 6) + ' more';
+    ul.append(li);
+  }
+  const go = (t, f) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = t;
+      b.onclick = f;
+      row.append(b);
+    },
+    fresh = (o) => ({ ...o, id: nid(), c: o.c.map(fresh) }),
+    conv = (o) =>
+      mk(
+        o.n,
+        {
+          due: o.due,
+          note: o.note,
+          s: o.done == null ? 'open' : 'done',
+          ...(o.done != null && { done: o.done || null }),
+        },
+        o.c.map(conv),
+      ),
+    done = (m) => {
+      ds.close();
+      $('impt').value = '';
+      focus = null;
+      toast(m, true);
+    };
+  go('Add to mine', () => {
+    change('', () => {
+      S.t.push(...(v.backup ? a.map(fresh) : a.map(conv)));
+    });
+    done(n + ' added.');
+  });
+  if (v.backup)
+    go('Replace mine', () => {
+      change('', () => {
+        const keepAb = S.about;
+        S = { ...v.backup, ses: null, touched: true };
+        fill();
+        S.about = keepAb;
+      });
+      paintTheme();
+      render();
+      done('Backup restored.');
+    });
+  go('Cancel', () => box.replaceChildren());
+  box.append(ul, row);
+}
+$('impb').onclick = () => $('impf').click();
+$('impf').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (f.size > 2e7) {
+    say2('That file is too big to read here.');
+    return;
+  }
+  found(await f.text(), f.name);
+};
+$('impt').oninput = () => {
+  const t = $('impt').value;
+  t.trim() ? found(t, '') : $('impr').replaceChildren();
+};
+let saver = async (name, text, type) => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+async function out(name, text, type) {
+  try {
+    await saver(name, text, type);
+    $('xmsg').textContent = 'Saved as ' + name + '.';
+  } catch (e) {
+    $('xmsg').textContent =
+      e?.code === 'declined' || e?.code === 'user_declined'
+        ? 'Not saved.'
+        : "This browser wouldn't save the file.";
+  }
+}
+$('xj').onclick = () => out('uppvind-backup.json', JSON.stringify(S, null, 1), 'application/json');
+$('xc').onclick = () => out('uppvind-loops.csv', '\ufeff' + toCsv(S.t, repText), 'text/csv');
+$('xm').onclick = () => out('uppvind-loops.md', toMarkdown(S.t), 'text/markdown');
+$('xi').onclick = () => out('uppvind-due-dates.ics', toIcs(S.t), 'text/calendar');
+/* ---------- run ---------- */
+function size() {
+  W = $('stage').clientWidth || 390;
+  H = $('stage').clientHeight || 700;
+  U = Math.min(W, H * 0.72);
+  hz = hz0();
+  if (S) past();
+  const r = Math.min(1.75, devicePixelRatio || 1);
+  cv.width = W * r;
+  cv.height = H * r;
+  if (gl) {
+    gl.viewport(0, 0, cv.width, cv.height);
+    targets();
+  }
+  if (still && gl && P) frame(0.016);
+}
+let prev = 0,
+  run = false;
+function go() {
+  if (run || !gl) return;
+  run = true;
+  prev = performance.now();
+  requestAnimationFrame(tick);
+}
+function tick(n) {
+  if (still) {
+    run = false;
+    return;
+  }
+  const d = Math.min(0.05, (n - prev) / 1000);
+  prev = n;
+  T += d * (0.55 + fl * 0.5 + surge * 1.5);
+  if (Math.random() < 0.002 && dawn()) render();
+  frame(d);
+  requestAnimationFrame(tick);
+}
+load(await read(KEY));
+fill();
+paintTheme();
+dawn();
+if (S.ses) focus = S.ses.id;
+const ro = new ResizeObserver(size);
+if (gl) {
+  initGL();
+  fl = flow();
+  size();
+  ro.observe($('stage'));
+  render();
+  go();
+  cv.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+  });
+  cv.addEventListener('webglcontextrestored', () => {
+    loc = {};
+    initGL();
+    size();
+  });
+} else {
+  render();
+  $('loops').hidden = true;
+  $('sub').textContent = "This browser can't draw the river, so use Find to see your loops.";
+}
+localBits();
+if (!S.about) about();
+else if (!S.ses && !mood()) checkIn(true);
+if ('serviceWorker' in navigator && location.protocol === 'https:')
+  navigator.serviceWorker.register('sw.js').catch(() => {});

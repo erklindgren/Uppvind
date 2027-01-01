@@ -1,0 +1,12 @@
+{
+  "name": "uppvind",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx serve .",
+    "test": "node --test tests/formats.test.js",
+    "format": "npx prettier --write ."
+  },
+  "license": "AGPL-3.0-or-later",
+  "description": "A project tracker that shows your energy as a river of flame"
+}

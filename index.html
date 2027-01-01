@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Uppvind: your energy as a river of flame</title>
+    <meta
+      name="description"
+      content="Uppvind is a prototype task and project tracker drawn as a first-person ride over a river of flame. Each open task is a curl of fire that forks off the main current and drains it until you close it; big loops open up to show smaller loops inside. Repeating tasks live in a popup with schedules such as every day, certain days or every other day. A daily energy check sets how strong the river runs, and focus sessions time one loop. Rising up shows every open loop from above and every closed one behind you, gathering into the river as you travel back to today. Settings change the colors and import or export tasks. People add, close, park and search loops, and skip ahead a day to see overdue ones burn blue. Also: open loops app, to-do list, visual task manager."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" />
+    <meta name="theme-color" content="#0d0710" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="gl"
+        role="img"
+        aria-label="A river of flame seen from just above its surface, with open loops curling off it"
+      ></canvas>
+      <header>
+        <div>
+          <h1 id="ttl">Today</h1>
+          <p id="sub">Sample loops</p>
+        </div>
+        <div id="hb">
+          <button class="pill" id="up" aria-pressed="false">Rise up</button
+          ><button class="pill" id="en">Check in</button
+          ><button class="pill" id="set" aria-label="Settings">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M3 6h8M15 6h2M3 14h2M9 14h8" />
+              <circle cx="13" cy="6" r="2" />
+              <circle cx="7" cy="14" r="2" />
+            </svg></button
+          ><button class="pill" id="back" hidden>Back</button>
+        </div>
+      </header>
+      <div id="past"></div>
+      <div id="back2"></div>
+      <div id="loops"></div>
+      <div id="ses" hidden><b id="clock" role="timer"></b><span id="snm"></span></div>
+      <div id="sbar" hidden>
+        <form id="fpop">
+          <input
+            id="pop"
+            aria-label="Something popped up"
+            placeholder="Something popped up? Drop it here"
+            autocomplete="off"
+          />
+        </form>
+        <button class="pill" id="spause">Pause</button><button class="pill" id="sdone">I'm finished</button>
+      </div>
+      <div id="toast" hidden><span id="tmsg" aria-live="polite"></span><button id="undo">Undo</button></div>
+      <nav>
+        <button class="pill" id="blist">Find</button><button id="add">Add a loop</button
+        ><button class="pill" id="rep"><i class="ring" id="rring"></i><span id="rtxt">Repeats</span></button>
+      </nav>
+    </div>
+    <dialog id="dAdd" aria-labelledby="h1a">
+      <form class="in" id="fAdd">
+        <h2 id="h1a">What's on your mind?</h2>
+        <label for="txt"
+          ><span id="where">Goes into Today</span
+          ><textarea id="txt" placeholder="Fix the gate by Friday: buy hinges, sand the post"></textarea>
+        </label>
+        <p>
+          A colon puts smaller loops inside. Add "every day" or "every other day" to make it repeat. Your
+          keyboard's microphone works here too.
+        </p>
+        <div id="pv"></div>
+        <button class="go" type="submit">Add it</button>
+        <div class="row"><button type="button" id="mic" hidden>Speak</button></div>
+        <div class="row">
+          <button type="button" id="idea">Save as an idea</button><button type="button" data-x>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dOne" aria-label="Loop details">
+      <div class="in">
+        <label for="nm">Loop<input id="nm" /></label>
+        <p id="st"></p>
+        <button class="go" id="bclose">Close this loop</button>
+        <div>
+          <p>Focus on it for</p>
+          <div class="row" id="foc"></div>
+        </div>
+        <div id="arb">
+          <p>Life area</p>
+          <div class="row" id="ar"></div>
+        </div>
+        <div id="dub">
+          <p>Due</p>
+          <div class="row" id="due"></div>
+        </div>
+        <label for="dt" id="dtb">Pick a date<input type="date" id="dt" /></label>
+        <label for="nt"
+          >Where I left off<textarea id="nt" placeholder="Last thing done, next thing to do"></textarea>
+        </label>
+        <div id="pkb">
+          <p>Park it until</p>
+          <div class="row" id="park"></div>
+        </div>
+        <form id="fwh">
+          <label for="wh"
+            >Or park it until something happens<span class="inl"
+              ><input id="wh" placeholder="the quote arrives" autocomplete="off" /><button>Park</button></span
+            ></label
+          >
+        </form>
+        <div class="row">
+          <button id="bin">Add a loop inside</button><button id="brep">Make it repeat</button
+          ><button id="blet">Let it go</button><button data-x>Done</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="dRep" aria-labelledby="h1r">
+      <div class="in" id="rlist">
+        <h2 id="h1r">Repeating loops</h2>
+        <p id="rsub"></p>
+        <div id="rmsg" hidden><span aria-live="polite"></span><button id="rundo">Undo</button></div>
+        <div id="rbody"></div>
+        <button class="go" id="radd">Add a repeating loop</button>
+        <div class="row"><button data-x>Done</button></div>
+      </div>
+      <form class="in" id="redit" hidden>
+        <h2 id="rh">New repeating loop</h2>
+        <label for="rn">What is it?<input id="rn" placeholder="Workout" autocomplete="off" /></label>
+        <div>
+          <p>How often</p>
+          <div class="row" id="rk"></div>
+        </div>
+        <div class="row" id="wdays" role="group" aria-label="Days of the week"></div>
+        <div class="step" id="rstep">
+          <button type="button" id="rless" aria-label="Fewer days">&minus;</button
+          ><b id="rnum" aria-live="polite"></b
+          ><button type="button" id="rmore" aria-label="More days">+</button>
+        </div>
+        <p id="rprev" aria-live="polite"></p>
+        <button class="go" type="submit">Save</button>
+        <div class="row">
+          <button type="button" id="rdel">Remove</button><button type="button" id="rback">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dList" aria-labelledby="h1l">
+      <div class="in">
+        <h2 id="h1l">Find a loop</h2>
+        <label for="q">Search names and notes<input id="q" type="search" /></label
+        ><button class="go" id="ask" hidden>Search by meaning</button>
+        <p id="ans" aria-live="polite" hidden></p>
+        <div id="res"></div>
+        <div class="row"><button data-x>Done</button></div>
+      </div>
+    </dialog>
+    <dialog id="dSet" aria-labelledby="h1s">
+      <div class="in">
+        <h2 id="h1s">Settings</h2>
+        <h3>Colors</h3>
+        <div id="ths"></div>
+        <div class="cols">
+          <label for="cb">Background<input type="color" id="cb" /></label
+          ><label for="cf">Flame<input type="color" id="cf" /></label
+          ><label for="cl">Overdue<input type="color" id="cl" /></label>
+        </div>
+        <h3>Bring loops in</h3>
+        <p>
+          Export your tasks from another app as CSV, JSON, calendar (.ics) or text, then pick the file. Or
+          paste a list.
+        </p>
+        <div class="row"><button id="impb">Choose a file</button></div>
+        <input type="file" id="impf" accept=".csv,.tsv,.json,.ics,.txt,.md,text/*,application/json" hidden />
+        <label for="impt"
+          >Paste a list<textarea
+            id="impt"
+            placeholder="- Fix the roof&#10;    - Measure&#10;    - Order shingles"
+          ></textarea>
+        </label>
+        <div id="impr" aria-live="polite"></div>
+        <h3>Take loops out</h3>
+        <div class="row">
+          <button id="xj">Full backup</button><button id="xc">Spreadsheet</button
+          ><button id="xm">Checklist</button><button id="xi">Calendar</button>
+        </div>
+        <p id="xmsg" aria-live="polite"></p>
+        <h3>Open source</h3>
+        <p>
+          Uppvind is free software under the AGPL.
+          <a href="https://github.com/erklindgren/Uppvind">Get the source code</a>
+        </p>
+        <h3>Your data</h3>
+        <p>Kept in a private database in this browser. <span id="sy"></span></p>
+        <div class="row">
+          <button id="about">How this works</button><button id="mot" aria-pressed="false">Hold still</button
+          ><button id="skip">Skip a day, to test</button><button id="smp">Reset to samples</button
+          ><button id="clr">Start empty</button>
+        </div>
+        <div class="row"><button data-x>Done</button></div>
+      </div>
+    </dialog>
+    <dialog id="dEn" aria-labelledby="h1e">
+      <div class="in">
+        <h2 id="h1e">How's your energy?</h2>
+        <div class="three" id="moods"></div>
+        <p id="enp"></p>
+        <div id="enb"></div>
+        <form class="inl" id="far">
+          <input
+            id="na"
+            aria-label="New life area"
+            placeholder="Add a life area"
+            autocomplete="off"
+          /><button>Add</button>
+        </form>
+        <div class="row"><button data-x id="enx">Not now</button></div>
+      </div>
+    </dialog>
+    <dialog id="dAb" aria-labelledby="h1ab">
+      <div class="in">
+        <h2 id="h1ab" tabindex="-1">Open loops cost energy. Closing them gives it back.</h2>
+        <p><b>Uppvind</b> is Swedish for updraft: rising warm air that lifts you and keeps a fire fed.</p>
+        <p>
+          This river of flame is your energy. Every unfinished thing forks off it and feeds on it until you
+          close it, park it or let it go.
+        </p>
+        <h3>What you're looking at</h3>
+        <dl>
+          <div>
+            <dt>The river</dt>
+            <dd>
+              Wide and fast when little is pulling on you, thinner when a lot is. Your daily check-in sets its
+              strength too.
+            </dd>
+          </div>
+          <div>
+            <dt>Loops</dt>
+            <dd>
+              Each open task. Big ones hold smaller ones; tap to go inside. Press and hold a small one to
+              close it. Drag down to pull later ones toward you, or up to drift back through what you've
+              closed.
+            </dd>
+          </div>
+          <div>
+            <dt>Overdue loops</dt>
+            <dd>
+              They burn a different color, blue unless you change it in Settings, and pull harder each day.
+              Closing it, parking it or giving it a new date calms it.
+            </dd>
+          </div>
+          <div>
+            <dt>Stars</dt>
+            <dd>Ideas. They ask nothing of you until you pull one down.</dd>
+          </div>
+          <div>
+            <dt>Rise up</dt>
+            <dd>
+              See every open loop from above. Scroll down for your past: each closed loop flows back in, and
+              the river grows as you near today.
+            </dd>
+          </div>
+        </dl>
+        <h3>The ideas behind it</h3>
+        <dl>
+          <div>
+            <dt>Unfinished goals intrude</dt>
+            <dd>
+              In experiments, unmet goals caused stray thoughts and hurt performance on unrelated tasks.
+              Making a specific plan removed the effect, which is why parking a loop calms it.
+              <a href="https://pubmed.ncbi.nlm.nih.gov/21688924/">Masicampo and Baumeister, 2011</a>
+            </dd>
+          </div>
+          <div>
+            <dt>We're drawn back to what we started</dt>
+            <dd>
+              Known as the Ovsiankina effect. A 2025 review found it holds up as a general tendency. That's
+              why each loop keeps a note of where you left off.
+              <a href="https://www.kog.psy.unibe.ch/e48276/e1785865/s41599-025-05000-w1_ger.pdf"
+                >Ghibellini and Meier, 2025</a
+              >
+            </dd>
+          </div>
+          <div>
+            <dt>Small wins build momentum</dt>
+            <dd>
+              People got through an unpleasant task faster when its parts ran from smallest to largest. So
+              small loops come first. <a href="https://www.nber.org/papers/w20125">Brown and Lahey, 2014</a>
+            </dd>
+          </div>
+          <div>
+            <dt>But easy tasks can become a hiding place</dt>
+            <dd>
+              Hospital doctors who favored easier cases looked faster at first, but did worse once difficulty
+              was counted. So a big loop swells the river more than a small one.
+              <a href="https://pubsonline.informs.org/doi/10.1287/mnsc.2019.3419">KC and colleagues, 2020</a>
+            </dd>
+          </div>
+          <div>
+            <dt>Flow</dt>
+            <dd>
+              Mihaly Csikszentmihalyi's name for being fully absorbed in something. One question after a focus
+              session tracks it, in place of a long form.
+            </dd>
+          </div>
+        </dl>
+        <h3>What it can't claim</h3>
+        <p>
+          The flame is a picture, not a measurement. How much each loop pulls, how fast overdue grows and how
+          much carries over to tomorrow are design choices, not findings.
+        </p>
+        <p>
+          You may have heard that we remember unfinished tasks better, called the Zeigarnik effect. The same
+          2025 review found that isn't reliably true, so nothing here depends on it.
+        </p>
+        <p>This isn't medical or mental health care.</p>
+        <div class="row">
+          <button class="go" data-x id="abgo">Start</button><button id="abfresh" hidden>Start fresh</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="dEnd" aria-labelledby="h1f">
+      <div class="in">
+        <h2 id="h1f">Did you get lost in it?</h2>
+        <p id="endp"></p>
+        <div class="three" id="lost"></div>
+        <label for="en2"
+          >Where I left off<textarea id="en2" placeholder="Last thing done, next thing to do"></textarea>
+        </label>
+        <button class="go" id="eclose">Close this loop</button>
+        <div class="row"><button id="ekeep">Keep it open</button></div>
+      </div>
+    </dialog>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>
