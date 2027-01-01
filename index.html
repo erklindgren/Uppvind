@@ -5,7 +5,7 @@
     <title>Uppvind: your energy as a river of flame</title>
     <meta
       name="description"
-      content="Uppvind is a prototype task and project tracker drawn as a first-person ride over a river of flame. Each open task is a curl of fire that forks off the main current and drains it until you close it; big loops open up to show smaller loops inside. Repeating tasks live in a popup with schedules such as every day, certain days or every other day. A daily energy check sets how strong the river runs, and focus sessions time one loop. Rising up shows every open loop from above and every closed one behind you, gathering into the river as you travel back to today. Settings change the colors and import or export tasks. People add, close, park and search loops, and skip ahead a day to see overdue ones burn blue. Also: open loops app, to-do list, visual task manager."
+      content="Uppvind is a prototype task and project tracker drawn as a first-person ride over a river of flame. Each open task is a curl of fire that forks off the main current and drains it until you close it; big loops open up to show smaller loops inside. Repeating tasks live in a popup with schedules such as every day, certain days or every other day. A daily energy check sets how strong the river runs, and focus sessions time one loop. Rising up shows every open loop from above and every closed one behind you, gathering into the river as you travel back to today. Settings change the colors and import or export tasks. People add, close, park and search loops, and skip ahead a day to see overdue ones change color. Also: open loops app, to-do list, visual task manager."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
@@ -30,12 +30,41 @@
         <div>
           <h1 id="ttl">Today</h1>
           <p id="sub">Sample loops</p>
-          <button id="calp" class="pill" hidden></button>
         </div>
         <div id="hb">
-          <button class="pill" id="up" aria-pressed="false">Rise up</button
-          ><button class="pill" id="en">Check in</button
-          ><button class="pill" id="set" aria-label="Settings">
+          <button class="pill ic" id="up" aria-pressed="false" aria-label="Rise up">
+            <svg
+              viewBox="0 0 24 24"
+              width="26"
+              height="26"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M7 18.500a4.300 4.300 0 0 1-.5-8.570 5.600 5.600 0 0 1 10.800-1.030A4.850 4.850 0 0 1 17 18.500z"
+              />
+            </svg></button
+          ><button class="pill ic" id="calo" aria-label="Calendar">
+            <svg
+              viewBox="0 0 24 24"
+              width="26"
+              height="26"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3.500" y="5" width="17" height="15.500" rx="3" />
+              <path d="M8 2.800v4M16 2.800v4" /></svg
+            ><span id="cald"></span></button
+          ><button class="pill" id="en" aria-label="Energy"></button
+          ><button class="pill ic" id="set" aria-label="Settings">
             <svg
               width="20"
               height="20"
@@ -345,9 +374,10 @@
           <div>
             <dt>Overdue loops</dt>
             <dd>
-              They burn a different color, blue unless you change it in Settings, and pull a bit harder each
-              day, for up to a week. On a low energy day that extra pull pauses. Closing it, parking it or
-              giving it a new date calms it.
+              Their color turns a little more each day, from the tip back, until they're rose all through
+              after a week. Spikes grow too, and they pull a bit harder each day, for up to a week. You can
+              change the color in Settings. On a low energy day that extra pull pauses. Closing it, parking it
+              or giving it a new date calms it.
             </dd>
           </div>
           <div>
@@ -355,17 +385,28 @@
             <dd>Ideas. They ask nothing of you until you pull one down.</dd>
           </div>
           <div>
-            <dt>Rise up</dt>
+            <dt>Rise up, the cloud</dt>
             <dd>
               See every open loop from above. Choose List to group them by what each one needs. Scroll down
               for your past: each closed loop flows back in, and the river grows as you near today.
             </dd>
           </div>
           <div>
+            <dt>Calendar</dt>
+            <dd>
+              Small dots are loops due that day. The bar under a date fills with the hours already booked on
+              your own calendar, once you import it.
+            </dd>
+          </div>
+          <div>
+            <dt>Energy icon</dt>
+            <dd>An ember for low, a flame for okay, a blaze for good. Tap it to change your check-in.</dd>
+          </div>
+          <div>
             <dt>Keyboard</dt>
             <dd>
-              N adds a loop, / finds one, L opens the list and T returns to today. With a loop selected, C
-              closes it and P parks it. The up and down arrows travel the river.
+              N adds a loop, / finds one, L opens the list, M the month and T returns to today. With a loop
+              selected, C closes it and P parks it. The up and down arrows travel the river.
             </dd>
           </div>
         </dl>
@@ -427,15 +468,23 @@
         </div>
       </div>
     </dialog>
-    <dialog id="dDay" aria-labelledby="h1d">
+    <dialog id="dCal" aria-labelledby="h1c">
       <div class="in">
-        <h2 id="h1d">Today</h2>
+        <div class="calh">
+          <h2 id="h1c" aria-live="polite">Calendar</h2>
+          <button id="calt">Today</button>
+          <button id="calb4" aria-label="Month before">&#8249;</button
+          ><button id="calaf" aria-label="Month after">&#8250;</button>
+        </div>
+        <div id="calw" aria-hidden="true"></div>
+        <div id="calg"></div>
+        <h3 id="h1d">Today</h3>
         <p id="dayn"></p>
         <div id="dayl"></div>
         <p id="dayd"></p>
         <p id="dayo"></p>
         <div class="row">
-          <button id="dayb">Day before</button><button id="dayf">Day after</button
+          <button id="daya">Add a loop for this day</button><button id="dayc">Import a calendar</button
           ><button data-x>Done</button>
         </div>
       </div>

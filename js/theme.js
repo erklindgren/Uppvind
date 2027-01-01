@@ -1,6 +1,7 @@
 // A theme is three colors: background, flame and overdue. Everything else is worked out from them.
 export const THEMES = [
-  ['Ember night', '#0d0710', '#ff6b14', '#599eff'],
+  ['Ember night', '#0d0710', '#ff6b14', '#ff3f86'],
+  ['Violet ember', '#0d0710', '#ff6b14', '#a64dff'],
   ['Aurora', '#06120f', '#22c98a', '#ff7ab8'],
   ['Deep water', '#06101c', '#2f8fff', '#ff9a3c'],
   ['Rose dusk', '#170812', '#ff4f8b', '#5fd0ff'],
@@ -9,7 +10,10 @@ export const THEMES = [
   ['Meadow', '#f1f6ea', '#3f9a3a', '#c2367a'],
   ['Paper', '#ffffff', '#d23b2a', '#1f5fd0'],
 ];
-export const DEFAULT = { bg: '#0d0710', flame: '#ff6b14', late: '#599eff' };
+export const DEFAULT = { bg: '#0d0710', flame: '#ff6b14', late: '#ff3f86' };
+// The first version's default. Anyone who never chose it moves to the new one.
+const OLD_LATE = '#599eff';
+export const isOldDefault = (t) => t?.late === OLD_LATE && t.bg === DEFAULT.bg && t.flame === DEFAULT.flame;
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const hex = (c) =>
@@ -71,7 +75,7 @@ export function derive(t) {
   while (lum(bg) >= 0.25 && lum(bg) < 0.6) bg = mix(bg, [1, 1, 1], 0.08);
   const light = lum(bg) > 0.3;
   const stock = hex(fl) === DEFAULT.flame,
-    stockLate = hex(lt) === DEFAULT.late;
+    stockLate = hex(lt) === OLD_LATE;
   const F = stock
     ? [
         [0.25, 0.03, 0.16],
@@ -88,12 +92,21 @@ export function derive(t) {
         [0.78, 0.92, 1],
       ]
     : ramp(lt);
+  // Halfway colors take the shorter way round the color wheel, so a flame turns
+  // through clean hues instead of gray.
+  const turn = ((hsl(L[2])[0] - hsl(F[2])[0] + 540) % 360) - 180;
+  const M = F.map((c, i) => {
+    const [h, s1, l1] = hsl(c),
+      [, s2, l2] = hsl(L[i]);
+    return fromHsl(h + turn / 2, Math.max(s1, s2), (l1 + l2) / 2);
+  });
   const ink = light ? mix([0.1, 0.06, 0.08], bg, 0.02) : mix([1, 0.96, 0.9], bg, 0.02);
   const sheet = mix(bg, ink, light ? 0.03 : 0.07);
   const hot = light ? F[2] : F[3];
   return {
     light,
     flame: F,
+    mid: M,
     late: L,
     top: mix(bg, light ? [1, 1, 1] : [0, 0, 0], light ? 0.3 : 0.1),
     low: mix(bg, F[1], light ? 0.2 : 0.14),

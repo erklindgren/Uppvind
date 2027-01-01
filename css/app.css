@@ -282,7 +282,7 @@ h1 {
   text-align: right;
 }
 .lp.od small {
-  color: var(--late);
+  color: color-mix(in srgb, var(--late) var(--o, 100%), var(--ink));
   font-weight: 700;
 }
 nav {
@@ -882,6 +882,7 @@ input[type='color'] {
 }
 #dayd:empty,
 #dayo:empty,
+#dayn:empty,
 #dayl:empty,
 #calr:empty,
 #call:empty,
@@ -933,10 +934,6 @@ input[type='color'] {
 .week small {
   color: var(--dim);
 }
-#calp {
-  margin-top: 6px;
-  pointer-events: auto;
-}
 .calb {
   margin-bottom: 24px;
 }
@@ -965,4 +962,148 @@ details p {
 }
 button:disabled {
   opacity: 0.45;
+}
+#hb .ic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  min-height: 46px;
+  padding: 0;
+}
+#hb .ic[hidden] {
+  display: none;
+}
+#up[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+#cald {
+  position: absolute;
+  top: 19px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 700;
+}
+#en .fl {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--link);
+}
+#moods button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#moods button[aria-pressed='true'] svg {
+  color: var(--bg);
+}
+.calh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.calh h2 {
+  flex: 1;
+}
+.calh button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: none;
+  padding: 0 12px;
+}
+#calb4,
+#calaf {
+  font-size: 24px;
+  line-height: 1;
+}
+#calw,
+#calg {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+#calw {
+  color: var(--dim);
+  font-size: 14px;
+  text-align: center;
+  margin-bottom: -8px;
+}
+#calg button {
+  display: grid;
+  grid-template-rows: 24px 8px 6px;
+  justify-items: center;
+  align-items: center;
+  min-height: 48px;
+  padding: 4px 2px;
+  border: 1px solid #0000;
+  border-radius: 12px;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+#calg button[aria-current='date'] span {
+  color: var(--link);
+  font-weight: 700;
+}
+#calg button[aria-pressed='true'] {
+  background: var(--card);
+  border-color: var(--ink);
+}
+#calg i {
+  grid-row: 2;
+  display: flex;
+  gap: 3px;
+}
+#calg i b {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hot);
+}
+#calg i.od b {
+  background: var(--late);
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+#calg i.ok b {
+  background: none;
+  border: 1px solid var(--dim);
+}
+#calg u {
+  grid-row: 3;
+  width: 72%;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--ink) calc(var(--b) * 100%), var(--line) 0);
+}
+#dCal {
+  max-height: 92%;
+}
+#h1d {
+  margin-top: 6px;
+}
+/* Hours already booked today fill a small bar under the date. */
+#calo::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 5px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--hot) calc(var(--b, 0) * 100%), #0000 0);
+}
+#moods button[aria-pressed='true'] svg * {
+  fill: var(--bg);
+  stroke: var(--bg);
 }

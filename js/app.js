@@ -1,5 +1,5 @@
 import { read, write } from './store.js';
-import { THEMES, DEFAULT, derive } from './theme.js';
+import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
 import { canRecord, prepare, prepared, record, searchByMeaning } from './ai.js';
 import { pull, river } from './energy.js';
@@ -106,6 +106,7 @@ const stash = () => write(KEY, S).catch(() => {});
 function fill() {
   S.areas ??= [...AREAS];
   S.tips ??= {};
+  if (isOldDefault(S.theme)) delete S.theme;
   S.cals ??= [];
   S.log ??= [];
   S.hist ??= {};
@@ -170,12 +171,39 @@ const repNext = (o, d) => {
 const late = (o) => (o.due == null || o.rep ? 0 : Math.max(0, day() - o.due));
 const od = (o) => {
   const l = late(o);
-  let v = l ? (mood() === 1 ? 0.45 : Math.min(1, 0.45 + l * 0.08)) : 0;
+  // A little more each day, all the way after a week. It holds back on a low day.
+  let v = l ? Math.min(mood() === 1 ? 0.3 : 1, 0.14 + (l - 1) * 0.143) : 0;
   for (const k of kids(o)) v = Math.max(v, od(k) * 0.55);
   return v;
 };
 const drain = (o) => pull(o, late, kids, mood());
 const roots = () => S.t.filter((o) => o.s === 'open' && !o.rep).sort((a, b) => key(a) - key(b));
+const MOODS = ['Check in', 'Low', 'Okay', 'Good'];
+// An ember, a flame, a blaze. Before the day's check-in it's only an outline.
+const svg = (body) =>
+  '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  body +
+  '</svg>';
+const MI = [
+  '<path stroke-dasharray="2.6 3.4" d="M12 3c.5 4 5.5 6 5.5 11.500a5.500 5.500 0 0 1-11 0c0-2.500 1.300-4 2.500-5.500.5 1 1 1.500 1.700 1.800C10.200 8 10.500 5 12 3z"/>',
+  '<path fill="var(--hot)" stroke="var(--hot)" d="M12 13c.3 1.700 2.500 2.300 2.500 4.500a2.500 2.500 0 0 1-5 0c0-1.800 2-2.500 2.500-4.500z"/><path d="M5 21.300h14"/>',
+  '<path fill="var(--hot)" stroke="var(--hot)" d="M12 5.500c.4 3.700 5.300 5.300 5.300 10.200a5.300 5.300 0 0 1-10.600 0c0-2.400 1.200-3.700 2.400-5.100.3 1 .9 1.500 1.600 1.700-.6-2.400 0-5 1.300-6.800z"/>',
+  '<path fill="var(--hot)" stroke="var(--hot)" d="M12.500 1.500c.5 4.500 6.500 7 6.500 13a7 7 0 0 1-14 0c0-3 1.500-5 3-6.500.3 1.300 1 2 1.800 2.300C9 7 10.500 3.500 12.500 1.500z"/><path fill="var(--sheet)" stroke="none" d="M12 12.500c.3 1.700 2.600 2.400 2.600 4.800a2.600 2.600 0 0 1-5.200 0c0-1.900 2.100-2.700 2.600-4.800z"/>',
+];
+let enText = '';
+// text: a way back ("To now"). Otherwise the button shows today's energy.
+function enUI(text = '') {
+  const m = mood(),
+    k = text || m + (inFlow() ? 'f' : '');
+  if (k === enText) return;
+  enText = k;
+  const b = $('en');
+  b.classList.toggle('ic', !text);
+  if (text) b.textContent = text;
+  else b.innerHTML = svg(MI[m]) + (inFlow() ? '<i class="fl"></i>' : '');
+  b.setAttribute('aria-label', text || 'Energy: ' + MOODS[m] + (inFlow() ? ', in flow today' : ''));
+  b.title = text ? '' : 'Energy: ' + MOODS[m];
+}
 const mood = () => (S.mood && S.mood.d === day() ? S.mood.v : 0),
   inFlow = () => S.flow === day();
 const rootOf = (id) => {
@@ -302,13 +330,14 @@ const VS = `attribute vec2 p;attribute vec2 uv;attribute vec4 k;uniform vec2 r;u
 /* q: x kind, y overdue, z brightness, w seed */
 const FS =
   NO +
-  `uniform float wave,lt;uniform vec3 rf[4],rl[4];varying vec2 v;varying vec4 q;
-vec3 ramp(float x,float o){o=smoothstep(.12,.6,o);vec3 a=mix(rf[0],rl[0],o),b=mix(rf[1],rl[1],o),c=mix(rf[2],rl[2],o),d=mix(rf[3],rl[3],o);
+  `uniform float wave,lt;uniform vec3 rf[4],rm[4],rl[4];varying vec2 v;varying vec4 q;
+vec3 hue(vec3 f,vec3 m,vec3 l,float o){return o<.5?mix(f,m,o*2.):mix(m,l,o*2.-1.);}
+vec3 ramp(float x,float o){vec3 a=hue(rf[0],rm[0],rl[0],o),b=hue(rf[1],rm[1],rl[1],o),c=hue(rf[2],rm[2],rl[2],o),d=hue(rf[3],rm[3],rl[3],o);
 vec3 m=mix(a,b,smoothstep(.0,.28,x));m=mix(m,c,smoothstep(.22,.55,x));m=mix(m,d,smoothstep(.5,.85,x));return mix(m,vec3(1.,.97,.88),smoothstep(.85,1.25,x));}
 void main(){float e=1.-abs(v.y);
 if(q.x>1.5){float d=1.-length(v);if(d<0.)discard;float a=d*d*q.z;gl_FragColor=vec4(ramp(mix(.8,.5,lt),q.y)*a,a*lt);return;}
 if(q.x>.5){float a=e*e*q.z;gl_FragColor=vec4(ramp(.3,q.y)*a,0.);return;}
-float riv=step(.1,q.x),sp=mix(1.75,2.9,riv)*(1.+q.y*.8),c=v.x-t*sp;
+float riv=step(.1,q.x),sp=mix(1.75,2.9,riv),c=v.x-t*sp;
 float w=fb(vec2(c*.55,v.y*1.3+q.w)),f=fb(vec2(c*.95+w*1.5,v.y*2.1+w*1.9+q.w)),g=n(vec2((v.x-t*sp*1.45)*1.5+w,v.y*5.5+w*3.5+q.w*2.)),st=1.-abs(2.*g-1.);st*=st*st;
 float pl=pow(.5+.5*sin((v.x-t*sp*1.25)*1.15+q.w+w*1.5),5.),wv=riv*exp(-pow((v.x-wave)*.42,2.))*step(0.,wave);
 float x=e*.7+(f-.5)*1.75*(.35+.65*abs(v.y))+st*.5*e+pl*.3*e+wv*.42*e-.08;
@@ -407,7 +436,7 @@ function vtx(x, y, u, v, k, o, b, s) {
   D[i + 6] = b;
   D[i + 7] = s;
 }
-/* pts: [x,y,halfwidth,u] */
+/* pts: [x,y,halfwidth,u,color?,brightness?] where color runs from 0, the flame, to 1, long overdue */
 function ribbon(pts, kind, o, b, s, wm = 1) {
   let L = null;
   const n = pts.length;
@@ -421,9 +450,9 @@ function ribbon(pts, kind, o, b, s, wm = 1) {
     dx /= l;
     dy /= l;
     const w = p[2] * wm,
-      R = [p[0] - dy * w, p[1] + dx * w, p[0] + dy * w, p[1] - dx * w, p[3]];
+      R = [p[0] - dy * w, p[1] + dx * w, p[0] + dy * w, p[1] - dx * w, p[3], p[4] ?? o, b * (p[5] ?? 1)];
     if (L) {
-      const q = (r, j) => vtx(r[j * 2], r[j * 2 + 1], r[4], j ? 1 : -1, kind, o, b, s);
+      const q = (r, j) => vtx(r[j * 2], r[j * 2 + 1], r[4], j ? 1 : -1, kind, r[5], r[6], s);
       q(L, 0);
       q(L, 1);
       q(R, 0);
@@ -493,7 +522,21 @@ function knots() {
   const l = KN.at(-1)[0];
   KN.push([Math.min(hz0(), l - 60) + (l - H * 0.5 - Math.min(hz0(), l - 60)) * ss(), 0]);
 }
-function mid(y) {
+// The heartbeat: a swell of light and width that runs downstream and on into
+// every loop it passes. About one beat every second and a half, never a flash.
+const beat = (u) => Math.pow(0.5 + 0.5 * Math.sin(u * 0.95 - T * 2.5), 4);
+const breath = () => 0.5 + 0.5 * Math.sin(T * 1.25);
+// A slow side-to-side roll, so the current never runs ruler straight.
+const roll = (y) =>
+  y <= hz
+    ? 0
+    : U *
+      0.024 *
+      Math.sin(uAt(y) * 0.9 - T * 1.5) *
+      Math.min(1, ((y - hz) / (H - hz)) * 1.6) *
+      (1 - 0.5 * ss());
+const mid = (y) => bed(y) + roll(y);
+function bed(y) {
   const pw = y - todayY(),
     pb = ss() && pw > 0 ? Math.sin(pw / 130) * U * 0.045 * ss() * Math.min(1, pw / 120) : 0;
   if (y > KN[0][0]) return W / 2 + KN[0][1] * U * (pw > 0 ? Math.max(0, 1 - (pw / 200) * ss()) : 1) + pb;
@@ -509,10 +552,11 @@ function mid(y) {
   return W / 2;
 }
 const uAt = (y) => (4.2 * (H - hz)) / (y - hz + 0.05 * H) + ((ss() * (H - y + scr)) / H) * 6 + adv * 1.5;
-const rw = (y) => {
+// steady leaves the heartbeat out, for placing loops so they don't jitter.
+const rw = (y, steady) => {
   const uu = uAt(y),
     bu =
-      1 +
+      (steady ? 1 : 0.94 + 0.24 * beat(uu)) +
       0.07 * Math.sin(uu * 1.9 - T * 5.5) +
       0.05 * Math.sin(uu * 3.7 - T * 8.3) +
       (wave > 0 ? 0.42 * Math.exp(-Math.pow((uu - wave) * 0.5, 2)) : 0);
@@ -542,21 +586,23 @@ const emb = Array.from({ length: 30 }, (_, i) => ({
 function lick(d) {
   const go = (f) => hz + (H * 1.08 - hz) * Math.pow(1 - f, 2.3);
   for (let j = 0; j < 18; j++) {
-    const f = (j / 18 + T * 0.075) % 1,
+    const f = (j / 18 + T * 0.095) % 1,
+      lap = 0.5 + 0.5 * Math.sin(T * 2.3 + j * 2.4),
       sd = j % 2 ? 1 : -1,
       y = go(f),
       q = [],
       rr = rw(y);
     if (rr < 2.5) continue;
-    const len = (y - hz) * (0.3 + 0.12 * Math.sin(j * 3.1)),
-      out = rr * (0.5 + 0.35 * Math.sin(j * 1.9 + T * 1.6)),
+    // Each tongue reaches up, curls out and falls back in its own time.
+    const len = (y - hz) * (0.24 + 0.1 * Math.sin(j * 3.1) + 0.2 * lap),
+      out = rr * (0.35 + 0.6 * lap + 0.2 * Math.sin(j * 1.9 + T * 1.6)),
       al = Math.sin(Math.PI * Math.min(1, f * 1.15)) * Math.min(1.1, fl);
     for (let i = 0; i <= 16; i++) {
       const k = i / 16,
         yy = y - len * k,
         w = rw(yy);
       q.push([
-        mid(yy) + sd * (w * 0.72 + out * Math.pow(k, 1.9)),
+        mid(yy) + sd * (w * 0.72 + out * Math.pow(k, 1.9) + rr * 0.16 * k * Math.sin(k * 5 - T * 4.2 + j)),
         yy,
         rr * 0.24 * Math.pow(1 - k, 0.85) * Math.min(1, 0.05 + k * 4),
         (k * len) / (rr * 0.9),
@@ -583,6 +629,14 @@ function lick(d) {
       );
     }
 }
+// How far a loop's color has turned at s, from where it leaves the river (0) to
+// its tip (1). It starts at the tip and creeps back as the days pass.
+const turned = (s, o) => {
+  if (!o) return 0;
+  const from = 0.62 - 0.56 * o,
+    x = Math.max(0, Math.min(1, (s - from) / 0.5));
+  return x * x * (3 - 2 * x) * (0.5 + 0.5 * o);
+};
 function curl(E, dir, C, R, g, k, o, seed, b) {
   /* one tongue: leaves E, wraps round C, ends in a point */
   const px = R * cam.s;
@@ -596,6 +650,7 @@ function curl(E, dir, C, R, g, k, o, seed, b) {
     N = px < 14 ? 26 : px < 50 ? 50 : 84,
     nb = Math.round(N * 0.24),
     pts = [];
+  const u0 = uAt(E[1]);
   let u = 0,
     lp = E;
   const tot = 6.9 * k;
@@ -611,26 +666,30 @@ function curl(E, dir, C, R, g, k, o, seed, b) {
     }
     u += Math.hypot(p[0] - lp[0], p[1] - lp[1]) / (R * 0.55);
     lp = p;
-    const w =
-      R *
-      (0.06 + 0.46 * Math.pow(1 - s, 1.35)) *
-      Math.min(1, 0.12 + s / 0.09) *
-      Math.min(1, (1 - s) / 0.16) *
-      (0.5 + 0.5 * k) *
-      (1 + 0.16 * Math.sin(u * 2.1 - T * (3.8 + o * 3)));
-    pts.push([p[0], p[1], w, u]);
+    const hit = beat(u0 + u * 0.7),
+      w =
+        R *
+        (0.06 + 0.46 * Math.pow(1 - s, 1.35)) *
+        Math.min(1, 0.12 + s / 0.09) *
+        Math.min(1, (1 - s) / 0.16) *
+        (0.5 + 0.5 * k) *
+        (0.94 + 0.12 * Math.sin(u * 2.1 - T * 3.8) + 0.34 * hit);
+    pts.push([p[0], p[1], w, u, turned(s, o), 0.88 + 0.42 * hit]);
   }
   ribbon(pts, 0, o, b, seed);
   if (px > 9) {
     const m = 2 + Math.round(o * 4);
     for (let j = 0; j < m; j++) {
       const a = th + g * (0.5 + (j * 3.6) / m) * k,
-        sw = 0.12 * Math.sin(T * 1.3 + j * 2 + seed),
+        // The longer a loop waits, the faster and farther its flames lick.
+        lap = Math.sin(T * (1.8 + 2.4 * o) + j * 2.3 + seed),
+        sw = (0.13 + 0.16 * o) * Math.sin(T * (1.5 + 1.9 * o) + j * 2 + seed),
         ca = Math.cos(a),
         sa = Math.sin(a),
         tx = -sa * g,
         ty = ca * g,
-        ln = R * (0.85 + 0.16 * Math.sin(j * 2.7 + seed) + o * 0.22),
+        ln = R * (0.85 + 0.16 * Math.sin(j * 2.7 + seed) + o * 0.22 + (0.1 + 0.3 * o) * lap),
+        tc = turned(nb / N + ((1 - nb / N) * (0.5 + (j * 3.6) / m) * k) / tot, o),
         q = [];
       const a0 = [C[0] + ca * R, C[1] + sa * R],
         a1 = [a0[0] + tx * ln * 0.6 - ca * ln * 0.03, a0[1] + ty * ln * 0.6 - sa * ln * 0.03],
@@ -642,11 +701,13 @@ function curl(E, dir, C, R, g, k, o, seed, b) {
       for (let i = 0; i <= 14; i++) {
         const f = i / 14,
           p = bez(a0, a1, a2, a3, f);
+        const wv = R * (0.03 + 0.09 * o) * f * Math.sin(f * 5 - T * (3 + 2 * o) + j);
         q.push([
-          p[0],
-          p[1],
+          p[0] + ca * wv,
+          p[1] + sa * wv,
           R * 0.19 * Math.pow(1 - f, 0.9) * Math.min(1, 0.08 + f * 3.2),
           (f * ln) / (R * 0.5),
+          Math.min(1, tc + f * 0.25 * o),
         ]);
       }
       ribbon(q, 0, o, b * 0.9, seed + j);
@@ -685,7 +746,9 @@ function layout(d) {
       p = slotP(i),
       R = U * Math.min(0.17, 0.1 + 0.03 * Math.sqrt(count(o))) * Math.pow(p, 0.72) * (1 + od(o) * 0.12);
     const X =
-      W / 2 + bend[i] * U + g * (rw(y) + R * (1.5 + 0.35 * Math.max(0, Math.min(i - adv, 4)) * (1 - ss())));
+      W / 2 +
+      bend[i] * U +
+      g * (rw(y, true) + R * (1.5 + 0.35 * Math.max(0, Math.min(i - adv, 4)) * (1 - ss())));
     if (mv && a.x != null && a.sl === i) {
       a.x = X;
       a.y = y;
@@ -781,7 +844,7 @@ function travel(d) {
     on = Math.abs(adv) > 0.6;
   if (on !== (b.dataset.far === '1')) {
     b.dataset.far = on ? '1' : '';
-    if (on) b.textContent = 'To now';
+    if (on) enUI('To now');
     else render();
   }
 }
@@ -848,7 +911,7 @@ function frame(d) {
   for (let i = 0; i <= 110; i++) {
     const p = i / 110,
       y = hz + (H * 1.06 - hz) * Math.pow(p, 1.35);
-    rv.push([mid(y), y, rw(y), uAt(y)]);
+    rv.push([mid(y), y, rw(y), uAt(y), 0, 0.9 + 0.34 * beat(uAt(y))]);
   }
   for (const o of top5().reverse()) paintTree(o, 0);
   for (const [, a] of A)
@@ -962,7 +1025,7 @@ function frame(d) {
   gl.uniform2f(u(B, 'r'), cv.width, cv.height);
   gl.uniform1f(u(B, 'hz'), hz * R);
   gl.uniform1f(u(B, 'mx'), (W / 2) * R);
-  gl.uniform1f(u(B, 'E'), fl + surge);
+  gl.uniform1f(u(B, 'E'), (fl + surge) * (0.88 + 0.3 * breath()));
   gl.uniform1f(u(B, 'lt'), +TH.light);
   for (const [n, c] of [
     ['cT', 'top'],
@@ -994,6 +1057,7 @@ function frame(d) {
     gl.uniform1f(u(P, 'wave'), wave);
     gl.uniform1f(u(P, 'lt'), +TH.light);
     gl.uniform3fv(u(P, 'rf'), TH.flame.flat());
+    gl.uniform3fv(u(P, 'rm'), TH.mid.flat());
     gl.uniform3fv(u(P, 'rl'), TH.late.flat());
     gl.uniform2f(u(P, 'r'), W, H);
     gl.uniform3f(u(P, 'cam'), cam.x, cam.y, cam.s);
@@ -1024,7 +1088,7 @@ function frame(d) {
   gl.blendFunc(gl.ONE, gl.ONE);
   gl.useProgram(C);
   gl.bindTexture(gl.TEXTURE_2D, fb[0].t);
-  gl.uniform1f(u(C, 'm'), TH.light ? 0 : 0.36 + surge * 0.3);
+  gl.uniform1f(u(C, 'm'), TH.light ? 0 : 0.31 + 0.12 * breath() + surge * 0.3);
   quad(C);
   place();
   placeBack();
@@ -1070,15 +1134,16 @@ function strip() {
   );
   $('rring').style.setProperty('--p', a.length ? (k / a.length) * 100 + '%' : '0%');
   $('en').hidden = $('up').hidden = !!focus;
-  $('up').textContent = up ? 'Ride' : 'Rise up';
   $('up').setAttribute('aria-pressed', up);
+  $('up').title = up ? 'Back to the ride' : 'Rise up';
+  $('up').setAttribute('aria-label', 'Rise up');
+  $('calo').hidden = !!focus;
+  $('cald').textContent = new Date(day() * DAY).getUTCDate();
+  $('calo').title = S.cals.length ? 'Calendar: ' + calText(day()) : 'Calendar';
+  $('calo').setAttribute('aria-label', $('calo').title);
+  $('calo').style.setProperty('--b', Math.min(1, busy() / 480));
   $('stage').classList.toggle('up', up && !focus);
-  $('en').textContent = inFlow() ? 'In flow' : ['Check in', 'Low', 'Okay', 'Good'][mood()];
-  if (!up && !focus && Math.abs(adv) > 0.6) {
-    $('en').textContent = 'To now';
-    $('en').dataset.far = '1';
-  }
-  $('en').setAttribute('aria-label', (Math.abs(adv) > 0.6 ? '' : 'Energy: ') + $('en').textContent);
+  enUI(!up && !focus && Math.abs(adv) > 0.6 ? 'To now' : '');
   sesUI();
 }
 function daily(o) {
@@ -1114,6 +1179,7 @@ function render() {
     if (m) {
       const k = document.createElement('small');
       k.textContent = m;
+      if (late(o)) k.style.setProperty('--o', Math.round(40 + 60 * Math.min(1, late(o) / 7)) + '%');
       s.append(k);
     }
     b.append(s);
@@ -1138,7 +1204,6 @@ function render() {
         ]
           .filter(Boolean)
           .join(', ');
-  calPill();
   sortUI();
   tip();
   $('none').hidden = !!r.length || up || !!focus || !!S.ses || !S.about;
@@ -1493,11 +1558,7 @@ function where() {
   const back = !!k && k.k !== day();
   $('ttl').textContent = k ? (back ? fmt(k.k) : 'Today') : S.off ? fmt(day()) : 'Today';
   $('sub').textContent = back ? k.t : week();
-  $('en').textContent = back
-    ? 'To today'
-    : inFlow()
-      ? 'In flow'
-      : ['Check in', 'Low', 'Okay', 'Good'][mood()];
+  enUI(back ? 'To today' : '');
 }
 /* ---------- rise up, sorted by what each loop needs ---------- */
 let lens = false;
@@ -1541,7 +1602,7 @@ function sortUI() {
     const b = document.createElement('button');
     b.className = 'pill calb';
     b.textContent = 'Calendar: ' + calText(d);
-    b.onclick = () => daySheet(d);
+    b.onclick = () => calSheet(d);
     box.append(b);
   }
   for (const [k, title, hint, acts] of [
@@ -1686,8 +1747,8 @@ function tip() {
     $('htxt').textContent = {
       hold: 'Press and hold a single flame to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
-      rise: 'A lot going on? Rise up, then List shows what each loop needs.',
-      key: 'Bigger loops hold more inside. Spiky ones in the second color are past due.',
+      rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
+      key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
     }[tipNow];
 }
 $('hok').onclick = () => learn(tipNow);
@@ -1697,6 +1758,12 @@ $('nimp').onclick = () => {
   $('impb').focus();
 };
 $('nsmp').onclick = () => $('smp').onclick();
+// iPhones zoom the whole page on a pinch. Here a pinch means rise up or come down.
+for (const n of ['gesturestart', 'gesturechange'])
+  $('stage').addEventListener(n, (e) => e.preventDefault(), { passive: false });
+$('stage').addEventListener('touchmove', (e) => e.touches.length > 1 && e.preventDefault(), {
+  passive: false,
+});
 /* ---------- rise up: button, pinch, drag ---------- */
 let glide = false;
 function rise(on) {
@@ -1845,6 +1912,7 @@ addEventListener('keydown', (e) => {
     o = id && find(id)?.o,
     f = {
       n: () => $('add').onclick(),
+      m: () => calSheet(day()),
       '/': () => $('blist').onclick(),
       l: () => {
         const on = up && lens;
@@ -1878,79 +1946,195 @@ function calText(d) {
     ? 'nothing booked'
     : a.length + (a.length > 1 ? ' events' : ' event') + (m ? ', ' + hours(m) : '');
 }
-function calPill() {
-  const b = $('calp');
-  b.hidden = !S.cals.length || up || !!focus || !!S.ses;
-  if (!b.hidden) b.textContent = calText(day())[0].toUpperCase() + calText(day()).slice(1);
-}
-$('calp').onclick = (e) => {
-  e.stopPropagation();
-  daySheet(day());
-};
+$('calo').onclick = () => calSheet(day());
 const clockAt = (m) =>
   new Date(2000, 0, 1, 0, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 let dayAt = 0;
-function daySheet(d) {
+// Which day the week starts on where this person lives, 0 for Sunday.
+const WEEK0 = (() => {
+  try {
+    const l = new Intl.Locale(navigator.language);
+    return (l.getWeekInfo?.() ?? l.weekInfo).firstDay % 7;
+  } catch {
+    return 0;
+  }
+})();
+const dueBy = () => {
+  const m = {};
+  walk(S.t, (o, p) => {
+    if (o.s === 'open' && !o.rep && o.due != null && (!p || alive(o))) (m[o.due] ??= []).push(o);
+  });
+  return m;
+};
+function calSheet(d) {
   dayAt = d;
+  const now = day(),
+    x = new Date(d * DAY),
+    y = x.getUTCFullYear(),
+    m = x.getUTCMonth(),
+    first = Math.round(Date.UTC(y, m, 1) / DAY),
+    last = Math.round(Date.UTC(y, m + 1, 0) / DAY),
+    lead = (new Date(first * DAY).getUTCDay() - WEEK0 + 7) % 7,
+    due = dueBy(),
+    shut = closedOn(),
+    grid = $('calg');
+  $('h1c').textContent = x.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  $('calw').replaceChildren(
+    ...[0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const t = document.createElement('span');
+      t.textContent = DN[(WEEK0 + i) % 7].slice(0, 3);
+      return t;
+    }),
+  );
+  grid.textContent = '';
+  for (let k = first; k <= last; k++) {
+    const b = document.createElement('button'),
+      n = document.createElement('span'),
+      r = document.createElement('i'),
+      w = document.createElement('u'),
+      min = booked(events(k)),
+      a = due[k] || [],
+      z = (shut[k] || []).length;
+    b.dataset.d = k;
+    if (k === first) b.style.gridColumnStart = lead + 1;
+    b.setAttribute('aria-pressed', k === d);
+    if (k === now) b.setAttribute('aria-current', 'date');
+    n.textContent = k - first + 1;
+    // One flame for each loop due, up to three. Filled bar: hours already taken.
+    r.className = k < now ? 'od' : '';
+    for (let i = 0; i < Math.min(3, a.length); i++) r.append(document.createElement('b'));
+    if (!a.length && z) r.className = 'ok';
+    if (!a.length && z) r.append(document.createElement('b'));
+    w.style.setProperty('--b', Math.min(1, min / 480));
+    w.hidden = min < 60;
+    b.setAttribute(
+      'aria-label',
+      [
+        fmt(k),
+        a.length ? a.length + (a.length > 1 ? ' loops due' : ' loop due') : '',
+        min ? hours(min) + ' booked' : '',
+        z ? z + ' closed' : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    );
+    b.append(n, r, w);
+    b.onclick = () => {
+      calSheet(k);
+      grid.querySelector(`[data-d="${k}"]`).focus({ preventScroll: true });
+    };
+    grid.append(b);
+  }
+  calDay(d, due[d] || [], shut[d] || []);
+  $('calt').hidden = d === now;
+  if (!$('dCal').open) {
+    $('dCal').showModal();
+    $('dCal').firstElementChild.scrollTop = 0;
+    grid.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  }
+}
+function calDay(d, due, shut) {
   const a = events(d),
     m = booked(a),
     now = day(),
-    lo = Math.min(...S.cals.map((c) => c.from)),
-    hi = Math.max(...S.cals.map((c) => c.to)),
     ul = document.createElement('ul');
   $('h1d').textContent = d === now ? 'Today' : d === now + 1 ? 'Tomorrow' : fmt(d);
-  $('dayn').textContent = !a.length
-    ? 'Nothing booked.'
-    : (m ? hours(m) + ' booked. ' : '') +
-      (m >= 360
-        ? 'A full day. Two or three loops is plenty.'
-        : m >= 240
-          ? 'A busy day, so go light on loops.'
-          : m
-            ? 'Room for your own work too.'
-            : 'Your time is open.');
-  for (const e of a) {
+  $('dayn').textContent = m
+    ? hours(m) +
+      ' booked. ' +
+      (d < now
+        ? ''
+        : m >= 360
+          ? 'A full day. Two or three loops is plenty.'
+          : m >= 240
+            ? 'A busy day, so go light on loops.'
+            : 'Room for your own work too.')
+    : a.length || due.length || shut.length
+      ? ''
+      : 'Nothing here yet.';
+  const row = (name, note, cls, label, f) => {
     const li = document.createElement('li'),
-      b = document.createElement('b'),
-      t = document.createElement('small'),
-      r = document.createElement('div'),
-      g = document.createElement('button');
-    li.className = 'need';
-    b.textContent = e.t;
-    t.textContent =
+      b = document.createElement(label ? 'div' : 'button'),
+      t = document.createElement('small');
+    li.className = 'it';
+    b.className = 'nm';
+    b.textContent = name;
+    t.textContent = note;
+    if (cls) t.className = cls;
+    if (note) b.append(t);
+    li.append(b);
+    if (label) {
+      const g = document.createElement('button');
+      g.textContent = label;
+      g.setAttribute('aria-label', label + ' for ' + name);
+      g.onclick = f;
+      li.append(g);
+    } else b.onclick = f;
+    ul.append(li);
+  };
+  const add = (text) => {
+    $('dCal').close();
+    openAdd(null);
+    dueOn = d;
+    $('where').textContent = 'Due ' + (d === now ? 'today' : fmt(d));
+    $('txt').value = text;
+    preview();
+    $('txt').focus();
+  };
+  for (const o of due)
+    row(o.n, 'Loop due' + (late(o) ? ', ' + dueText(o) : ''), late(o) ? 'od' : '', '', () => {
+      $('dCal').close();
+      open(o);
+    });
+  for (const e of a)
+    row(
+      e.t,
       (e.a == null || (e.a === 0 && e.b === 1440)
         ? 'All day'
         : clockAt(e.a) + (e.b > e.a ? ' to ' + clockAt(e.b) : '')) +
-      (e.f && e.a != null ? ', marked free' : '');
-    b.append(t);
-    r.className = 'row';
-    g.textContent = 'Make a loop';
-    g.setAttribute('aria-label', 'Make a loop for ' + e.t);
-    g.onclick = () => {
-      $('dDay').close();
-      openAdd(null);
-      dueOn = d;
-      $('where').textContent = 'Due ' + (d === now ? 'today' : fmt(d));
-      $('txt').value = 'Get ready for ' + e.t.replace(/[:\n]/g, ' ');
-      preview();
-      $('txt').focus();
-    };
-    r.append(g);
-    li.append(b, r);
-    ul.append(li);
-  }
-  $('dayl').replaceChildren(ul);
-  const due = roots().filter((o) => o.due === d);
-  $('dayd').textContent = due.length ? 'Loops due: ' + due.map((o) => o.n).join(', ') + '.' : '';
-  const old = Math.max(...S.cals.map((c) => now - c.got));
+        (e.f && e.a != null ? ', marked free' : ''),
+      '',
+      d >= now ? 'Make a loop' : '',
+      () => d >= now && add('Get ready for ' + e.t.replace(/[:\n]/g, ' ')),
+    );
+  $('dayl').replaceChildren(...(ul.children.length ? [ul] : []));
+  $('dayd').textContent = shut.length ? 'Closed: ' + shut.map((o) => o.n).join(', ') + '.' : '';
+  const old = Math.max(0, ...S.cals.map((c) => now - c.got));
   $('dayo').textContent =
-    old >= 21 ? 'This calendar was imported ' + old + ' days ago. Import a fresh file to catch changes.' : '';
-  $('dayb').disabled = d <= lo;
-  $('dayf').disabled = d >= hi;
-  if (!$('dDay').open) $('dDay').showModal();
+    old >= 21 ? 'Your calendar was imported ' + old + ' days ago. Import a fresh file to catch changes.' : '';
+  $('daya').hidden = d < now;
+  $('daya').onclick = () => add('');
+  $('dayc').hidden = S.cals.length > 0;
 }
-$('dayb').onclick = () => daySheet(dayAt - 1);
-$('dayf').onclick = () => daySheet(dayAt + 1);
+const shiftMonth = (n) => {
+  const x = new Date(dayAt * DAY),
+    y = x.getUTCFullYear(),
+    m = x.getUTCMonth() + n,
+    now = new Date(day() * DAY);
+  // Land on today in this month, or the first of any other.
+  const here = new Date(Date.UTC(y, m, 1));
+  calSheet(
+    here.getUTCFullYear() === now.getUTCFullYear() && here.getUTCMonth() === now.getUTCMonth()
+      ? day()
+      : Math.round(here / DAY),
+  );
+};
+$('calb4').onclick = () => shiftMonth(-1);
+$('calaf').onclick = () => shiftMonth(1);
+$('calt').onclick = () => calSheet(day());
+$('calg').addEventListener('keydown', (e) => {
+  const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (!n) return;
+  e.preventDefault();
+  calSheet(dayAt + n);
+  $('calg').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+});
+$('dayc').onclick = () => {
+  $('dCal').close();
+  $('set').onclick();
+  $('calb').scrollIntoView({ block: 'center' });
+  $('calb').focus();
+};
 const SPAN = 183;
 function calList() {
   const ul = document.createElement('ul');
@@ -2768,7 +2952,8 @@ function three(id, a, cur, fn) {
     ...a.map((t, i) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = t;
+      if (id === 'moods') b.innerHTML = svg(MI[i + 1]);
+      b.append(t);
       b.setAttribute('aria-pressed', cur === i + 1);
       b.onclick = () => fn(i + 1);
       return b;
@@ -2992,14 +3177,14 @@ $('about').onclick = () => {
   about();
 };
 $('en').onclick = () => {
-  if ($('en').textContent === 'To now') {
+  if (enText === 'To now') {
     toNow = true;
     av = 0;
     if (still) {
       adv = 0;
       frame(0.016);
     }
-  } else if ($('en').textContent === 'To today') {
+  } else if (enText === 'To today') {
     glide = !still;
     if (still) {
       scr = 0;
@@ -3489,7 +3674,7 @@ function tick(n) {
   }
   const d = Math.min(0.05, (n - prev) / 1000);
   prev = n;
-  T += d * (0.55 + fl * 0.5 + surge * 1.5);
+  T += d * (0.75 + fl * 0.95 + surge * 1.8);
   if (Math.random() < 0.002 && dawn()) render();
   frame(d);
   requestAnimationFrame(tick);
