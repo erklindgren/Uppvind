@@ -5,7 +5,7 @@ import { env, pipeline } from '../vendor/transformers.min.js';
 const here = (path) => new URL('../' + path, import.meta.url).href;
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
-env.localModelPath = here('models/');
+env.localModelPath = new URL(here('models/')).pathname; // a full address isn't recognized as local
 env.useBrowserCache = false; // sw.js already keeps these files
 env.useWasmCache = false;
 env.backends.onnx.wasm.wasmPaths = { mjs: here('vendor/ort.mjs'), wasm: here('vendor/ort.wasm') };
