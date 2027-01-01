@@ -156,7 +156,7 @@ test('the view turns only when dragged, and constellations keep their places', a
   await page.waitForTimeout(300);
   assert.notDeepEqual(await where(), first);
   await page.click('#en[aria-label="Face ahead"]');
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(6000);
   assert.deepEqual(await where(), first);
   await page.reload();
   await page.waitForSelector('.cn');

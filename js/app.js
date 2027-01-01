@@ -496,15 +496,22 @@ float b=e+(w-.5)*.2,foam=smoothstep(.34,.02,b)*smoothstep(.32,.62,fb(vec2(c*2.6,
 float pl=pow(.5+.5*sin((v.x-t*sp)*1.15+q.w+w*1.5),5.),wv=riv*exp(-pow((v.x-wave)*.42,2.))*step(0.,wave);
 float x=.07+.26*w+.05*e+r1*.3*(.4+w)+r2*.3*w+pl*.14*e+foam*.7+wv*.4*e;
 float al=smoothstep(.0,.1,b)*mix(.92,.96,lt);gl_FragColor=vec4(ramp(x*q.z,q.y)*al,al);}
-/* Wireframe: bright edges, lengthwise lines and rungs that ride the current. */
 float ln(float d,float w){return 1.-smoothstep(w*.5,w*1.6,d);}
+/* An eddy: arms winding inward around a dark eye. */
+void eddy(){float r=length(v);if(r>1.)discard;float th=atan(v.y,v.x),w=n(v*3.+q.w),tw=log(r+.06)*2.6,ph=th+tw-t*(.9+.5*(1.-r));
+float arm=pow(.5+.5*sin(ph*3.+w*2.2),2.),fine=pow(.5+.5*sin(ph*7.+tw*2.+w*4.),4.);
+float rim=smoothstep(1.,.72,r),eye=smoothstep(.02,.3,r);
+if(lk>1.5){float fr=FW(r),a=(ln(abs(fract(r*4.)-.5)/4.,fr)*.5+ln(abs(fract((th+tw)*.9549-t*.3)-.5)*r,fr)*.55*step(.1,r))*rim*q.z;gl_FragColor=vec4(ramp(.5,q.y)*a+gd*.5*rim*q.z*(1.-a),max(a*.6,.5*rim*q.z));return;}
+float x=lk>.5?.06+.26*arm+.34*fine*arm+.1*w:.1+.42*arm*w+.4*fine*arm;
+float a=rim*(lk>.5?mix(.5,.85,arm):smoothstep(.1,.45,x)*.9)*mix(.35,1.,eye)*min(1.,q.z);gl_FragColor=vec4(ramp(x,q.y)*a*mix(.4,1.,eye),a*mix(.9,.7,lt));}
+/* Wireframe: bright edges, lengthwise lines and rungs that ride the current. */
 void wire(float e){float riv=step(.1,q.x),fy=min(FW(v.y),.5),sp=mix(1.3,2.3,riv),c=v.x-t*sp,fx=FW(v.x),ru=mix(1.6,2.,riv);
 if(q.x>2.5){float a=max(ln(e,fy*1.1)*.55,ln(abs(fract(v.x*1.)-.5),fx)*.28*(1.-smoothstep(.12,.4,fx)))*q.z;gl_FragColor=vec4(mix(rf[1],rf[2],.5)*a,a*lt);return;}
 float edge=ln(e,fy*1.4),len=ln(abs(fract(abs(v.y)*1.5+.5)-.5)/1.5,fy*.8)*.5*(1.-smoothstep(.2,.5,fy)),rung=ln(abs(fract(c*ru)-.5)/ru,fx)*(1.-smoothstep(.1,.35,fx*ru));
 float pl=pow(.5+.5*sin(c*1.15+q.w),6.),wv=riv*exp(-pow((v.x-wave)*.42,2.))*step(0.,wave);
 float g=max(edge,max(len,rung*.75)),a=min(1.,g*(.75+.5*pl+wv)+.07+.1*pl+.2*wv);a*=min(1.,q.z);
 float body=.82*min(1.,q.z);gl_FragColor=vec4(ramp(mix(mix(.5,.74,edge)+pl*.12+wv*.2,.3,lt),q.y)*a+gd*body*(1.-a),max(a*.6,body));}
-void main(){float e=1.-abs(v.y);
+void main(){if(q.x>3.5){eddy();return;}float e=1.-abs(v.y);
 if(lk>1.5&&(q.x<.5||q.x>2.5)){wire(e);return;}
 if(q.x>2.5){bed(e);return;}
 if(lk>.5&&q.x<.5){water(e);return;}
@@ -887,14 +894,21 @@ function behind() {
     w1 = rw(y1, true) * k,
     c1 = cw(y1) * k,
     u1 = uAt(y1),
-    du = (4.2 * (H - hz)) / eye.f;
+    du = (4.2 * (H - hz)) / eye.f,
+    // Leaves the near river in the direction it was already going.
+    [x0, z0] = eye.ground(mid(y1 - 24), y1 - 24),
+    lean = (x1 - x0) / (z0 - z1);
   return {
     z1,
     u: (y) => u1 - (z1 + y) * du,
     x(y) {
       const t = Math.max(0, z1 + y),
         m = Math.min(1, t / 2.5);
-      return x1 * (1 - m * m * (3 - 2 * m)) + (0.3 * Math.sin(t * 0.62) * m) / (1 + t * 0.12);
+      return (
+        x1 * (1 - m * m * (3 - 2 * m)) +
+        lean * t * Math.exp(-t * 1.6) +
+        (0.3 * Math.sin(t * 0.62) * m) / (1 + t * 0.12)
+      );
     },
     w: (y) =>
       w1 * (0.94 + 0.2 * beat(u1 - (z1 + y) * du)) * (1 - 0.35 * Math.min(1, Math.max(0, z1 + y) / 14)),
@@ -909,7 +923,7 @@ function allRound(pts, bk, half, bri) {
   });
   for (let i = 1; i <= 64; i++) {
     const y = -bk.z1 + 400 * Math.pow(i / 64, 3.4);
-    out.push([bk.x(y), y, half(y), bk.u(y), 0, bri ? 0.9 + 0.34 * beat(bk.u(y)) : 1]);
+    out.push([bk.x(y), y, half(y), bk.u(y), undefined, bri ? 0.9 + 0.34 * beat(bk.u(y)) : 1]);
   }
   return out;
 }
@@ -945,8 +959,27 @@ const turned = (s, o) => {
     x = Math.max(0, Math.min(1, (s - from) / 0.5));
   return x * x * (3 - 2 * x) * (0.5 + 0.5 * o);
 };
-function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1]) {
-  /* one tongue: leaves E, wraps round C, ends in a point */
+// The turning water (or fire) inside an eddy: a disc with arms that wind inward.
+function whirl(C, R, g, o, b, seed) {
+  const n = 8,
+    v = (i, j) => {
+      const x = (i / n) * 2 - 1,
+        y = (j / n) * 2 - 1;
+      let q = [C[0] + x * R, C[1] + y * R];
+      if (pj) q = pj(...q);
+      return q && [q[0], q[1], x * g, y];
+    };
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const a = v(i, j),
+        c = v(i + 1, j),
+        d = v(i, j + 1),
+        e = v(i + 1, j + 1);
+      if (a && c && d && e) for (const q of [a, c, d, c, e, d]) vtx(q[0], q[1], q[2], q[3], 4, o, b, seed);
+    }
+}
+function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = false) {
+  /* one stream: leaves E, winds in around C, ends in a point */
   const px = R * cam.s;
   if (px < 2.5 || k < 0.02) return;
   const th = Math.atan2(E[1] - C[1], E[0] - C[0]) + g * 0.9,
@@ -955,13 +988,15 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1]) {
     d = Math.hypot(J[0] - E[0], J[1] - E[1]);
   const c1 = [E[0] + dir[0] * d * 0.45, E[1] + dir[1] * d * 0.45],
     c2 = [J[0] - tn[0] * d * 0.45, J[1] - tn[1] * d * 0.45],
-    N = px < 14 ? 26 : px < 50 ? 50 : 84,
+    N = px < 14 ? 34 : px < 50 ? 64 : 100,
     nb = Math.round(N * 0.24),
     pts = [];
   const u0 = uAt(ey);
   let u = 0,
     lp = E;
-  const tot = 6.9 * k;
+  // An empty eddy winds right in. One holding others leaves them room in the middle.
+  const tot = (full ? 8.2 : 12.5) * k,
+    shut = full ? 0.2 : 0.74;
   for (let i = 0; i <= N; i++) {
     let p,
       s = i / N;
@@ -969,7 +1004,7 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1]) {
     else {
       const f = (i - nb) / (N - nb),
         a = th + g * f * tot,
-        r = R * (1 - 0.3 * f * f) * (1 + 0.035 * Math.sin(a * 3 + T * 1.7 + seed));
+        r = R * (1 - shut * Math.pow(f, full ? 1.6 : 1.05)) * (1 + 0.035 * Math.sin(a * 3 + T * 1.7 + seed));
       p = [C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r];
     }
     u += Math.hypot(p[0] - lp[0], p[1] - lp[1]) / (R * 0.55);
@@ -977,7 +1012,7 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1]) {
     const hit = beat(u0 + u * 0.7),
       w =
         R *
-        (0.06 + 0.46 * Math.pow(1 - s, 1.35)) *
+        (full ? 0.05 + 0.42 * Math.pow(1 - s, 1.35) : 0.035 + 0.36 * Math.pow(1 - s, 1.25)) *
         Math.min(1, 0.12 + s / 0.09) *
         Math.min(1, (1 - s) / 0.16) *
         (0.5 + 0.5 * k) *
@@ -986,7 +1021,7 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1]) {
   }
   ribbon(pts, 0, o, b, seed);
   if (px > 9) {
-    const m = 2 + Math.round(o * 4);
+    const m = (S.look === 'fire' ? 2 : 0) + Math.round(o * 4);
     for (let j = 0; j < m; j++) {
       const a = th + g * (0.5 + (j * 3.6) / m) * k,
         // The longer a loop waits, the faster and farther its flames lick.
@@ -1034,6 +1069,8 @@ function at(o) {
 function ease(a, f, v, d, r = 4) {
   a[f] = a[f] == null || still ? v : a[f] + (v - a[f]) * Math.min(1, d * r);
 }
+// 1 for a single task, growing slowly with how much is inside.
+const wide = (o) => Math.min(2.4, Math.sqrt(count(o)));
 function layout(d) {
   const rs = top5();
   PS = places();
@@ -1042,7 +1079,7 @@ function layout(d) {
     bend[i] ??= 0;
     const o = rs[i],
       g = i % 2 ? -1 : 1,
-      tg = o ? -g * (0.17 - 0.1 * ss()) * Math.pow(slotP(i), 0.6) : 0;
+      tg = o ? -g * (0.17 + 0.045 * (wide(o) - 1) - 0.1 * ss()) * Math.pow(slotP(i), 0.6) : 0;
     bend[i] = still ? tg : bend[i] + (tg - bend[i]) * Math.min(1, d * 3);
   }
   knots();
@@ -1054,12 +1091,18 @@ function layout(d) {
       y = slotY(i),
       p = slotP(i),
       R = U * Math.min(0.17, 0.1 + 0.03 * Math.sqrt(count(o))) * Math.pow(p, 0.72) * (1 + od(o) * 0.12);
-    const X =
-      W / 2 +
-      bend[i] * U +
-      g *
-        (Math.max(rw(y, true), cw(y) * 0.9) +
-          R * (1.5 + 0.35 * Math.max(0, Math.min(PX(i) - adv, 4)) * (1 - ss())));
+    const clear = 1.55 + 0.22 * wide(o),
+      X = Math.max(
+        R * 1.15 + 4,
+        Math.min(
+          W - R * 1.15 - 4,
+          W / 2 +
+            bend[i] * U +
+            g *
+              (Math.max(rw(y, true), cw(y)) +
+                R * (clear + 0.35 * Math.max(0, Math.min(PX(i) - adv, 4)) * (1 - ss()))),
+        ),
+      );
     if (mv && a.x != null && a.sl === i) {
       a.x = X;
       a.y = y;
@@ -1074,6 +1117,7 @@ function layout(d) {
     a.g = -g;
     a.i = PX(i);
     a.n = i;
+    a.clear = clear;
     const ey = Math.min(H * 1.04, y + a.R * 2.05),
       dx = mid(ey - 10) - mid(ey),
       dl = Math.hypot(dx, 10);
@@ -1111,36 +1155,69 @@ function inner(o, a, d, live) {
     inner(k, c, d, live);
   });
 }
-// Each loop keeps its own spot on the ground beside the river, from any angle,
-// and is drawn round and facing you so its name stays readable.
+// Straight ahead, a loop is a round curl on the screen. As you turn or climb it
+// settles onto the ground, a true ring on the same plane as the river, and is
+// carried through the camera like everything else there.
+let bkNow = null;
+const flat01 = () => {
+  const t = Math.min(
+    1,
+    Math.hypot(eye.turn - Math.round(eye.turn / 6.28319) * 6.28319, Math.max(0, eye.tilt)) / 0.45,
+  );
+  return t * t * (3 - 2 * t);
+};
+// The river's middle at a depth on the ground, ahead of you or behind.
+const midAt = (z) => {
+  if (z < bkNow.z1) return bkNow.x(-z);
+  const y = hz + eye.f / z;
+  return ((mid(y) - W / 2) * z) / eye.f;
+};
+function settleDown(a) {
+  const gz = eye.ground(a.x, a.y)[1],
+    Rg = ((a.R * gz) / eye.f) * 1.15,
+    bank = (Math.max(cw(a.y), rw(a.y, true)) * gz) / eye.f,
+    // Clear of the bank by its own size and then some, so nothing ever overlaps.
+    gx = midAt(gz) - a.g * (bank + Rg * ((a.clear || 1.8) + 0.25)),
+    p = carry(a.x, a.y),
+    c = eye.see(gx, gz);
+  if (!p || !c || c[2] < 0.35) return null;
+  const k = flat01(),
+    ze = gz - 2.05 * Rg,
+    ge = midAt(ze),
+    ux = ge - gx,
+    dx = (midAt(ze + Rg * 0.2) - ge) / (Rg * 0.2),
+    dl = Math.hypot(dx, 1),
+    mixed = (v, w) => v + (w - v) * k;
+  return {
+    d: c[2],
+    // Where the flow leaves the river, so the join stays hidden under its edge.
+    E: [mixed(a.E[0], a.x + (ux / Rg) * a.R), a.E[1]],
+    D: [mixed(a.D[0], dx / dl), mixed(a.D[1], -1 / dl)],
+    at(x, y) {
+      const u = (x - a.x) / a.R,
+        v = (y - a.y) / a.R,
+        g = eye.see(gx + u * Rg, gz - v * Rg);
+      return g && [mixed(p[0] + u * a.R * p[2], g[0]), mixed(p[1] + v * a.R * p[2], g[1]), p[2]];
+    },
+  };
+}
+// Works out where a loop is on screen: its middle, and half its width and height.
 function stand(a, root) {
   if (!warp) a.t = null;
-  else if (root) {
-    const p = carry(a.x, a.y),
-      e = carry(a.E[0], a.E[1]),
-      n = carry(a.E[0] + a.D[0] * 12, a.E[1] + a.D[1] * 12);
-    if (!p || !e || !n || p[2] > 2.6) a.t = { off: true };
-    else {
-      const l = Math.hypot(n[0] - e[0], n[1] - e[1]) || 1;
-      a.t = {
-        s: p[2],
-        x: p[0] - a.x * p[2],
-        y: p[1] - a.y * p[2],
-        d: p[3],
-        b: Math.min(1, (2.6 - p[2]) * 1.6),
-        front: p[3] < e[3] - 0.05,
-        E: [e[0], e[1]],
-        D: [(n[0] - e[0]) / l, (n[1] - e[1]) / l],
-      };
-    }
-  }
+  else if (root) a.t = settleDown(a) || { off: true };
   const t = a.t;
   a.off = !!t?.off;
-  a.sx = t ? a.x * t.s + t.x : a.x;
-  a.sy = t ? a.y * t.s + t.y : a.y;
-  a.sR = t ? a.R * t.s : a.R;
-  a.sE = !t ? a.E : root ? t.E : [a.E[0] * t.s + t.x, a.E[1] * t.s + t.y];
-  a.sD = t && root ? t.D : a.D;
+  if (a.off) return;
+  const c = t ? t.at(a.x, a.y) : [a.x, a.y],
+    r = t && t.at(a.x + a.R, a.y),
+    b = t && t.at(a.x, a.y + a.R);
+  if (!c || (t && (!r || !b))) {
+    a.off = true;
+    return;
+  }
+  [a.sx, a.sy] = c;
+  a.sR = t ? Math.hypot(r[0] - c[0], b[0] - c[0]) : a.R;
+  a.sV = t ? Math.hypot(r[1] - c[1], b[1] - c[1]) : a.R;
 }
 function standAll() {
   const go = (list, t) => {
@@ -1166,18 +1243,26 @@ function paintTree(o, l) {
   )
     return;
   const h = a.hold || 0;
+  pj = a.t ? a.t.at : null;
+  const full = kids(o).length > 0,
+    R = a.R * (1 - h * 0.45),
+    k = a.k * (1 - h * 0.5);
+  if (R * cam.s > 5)
+    whirl([a.x, a.y], R * 1.12, -a.g, (a.o || 0) * 0.8, (a.b || 1) * k * (full ? 0.5 : 1), (o.id * 1.7) % 9);
   curl(
-    a.sE,
-    a.sD,
-    [a.sx, a.sy],
-    a.sR * (1 - h * 0.45),
+    a.root && a.t ? a.t.E : a.E,
+    a.root && a.t ? a.t.D : a.D,
+    [a.x, a.y],
+    a.R * (1 - h * 0.45),
     -a.g,
     a.k * (1 - h * 0.5),
     a.o || 0,
     (o.id * 1.7) % 9,
-    (a.b || 1) * (a.t?.b ?? 1) * (1 + h * 0.5),
+    (a.b || 1) * (1 + h * 0.5),
     a.E[1],
+    full,
   );
+  pj = null;
   if (l < 3 && !(S.ses && S.ses.id === o.id)) for (const k of kids(o)) paintTree(k, l + 1);
 }
 // Coasting settles on a loop, or back at today.
@@ -1244,6 +1329,7 @@ function burnFrame(d) {
   hz = hz0() - H * 1.5 * ss();
   aimEye(d);
   layout(d);
+  bkNow = warp ? behind() : null;
   standAll();
   const f = flow();
   fl = still ? f : fl + (f - fl) * Math.min(1, d * 1.8);
@@ -1279,7 +1365,7 @@ function burnFrame(d) {
     cam.y = H / 2 - ny * cam.s;
   }
   nV = 0;
-  const bk = warp && behind();
+  const bk = bkNow;
   const bedA = (1 - ss()) * Math.max(0, Math.min(1, 1 + adv));
   if (bedA > 0.02) {
     const bd = [];
@@ -1299,20 +1385,20 @@ function burnFrame(d) {
     rv.push([mid(y), y, rw(y), uAt(y), 0, 0.9 + 0.34 * beat(uAt(y))]);
   }
   const order = top5().reverse(),
-    dist = (o) => A.get(o.id)?.t?.d ?? 0,
-    near = (o) => A.get(o.id)?.t?.front;
+    dist = (o) => A.get(o.id)?.t?.d ?? 0;
   if (warp) order.sort((a, b) => dist(b) - dist(a));
-  for (const o of order) if (!near(o)) paintTree(o, 0);
+  for (const o of order) paintTree(o, 0);
   for (const [, a] of A)
     if (a.die) {
       a.k -= d * 1.5;
       stand(a, a.root);
+      pj = a.t ? a.t.at : null;
       if (a.k > 0 && !a.off)
         curl(
-          a.sE,
-          a.sD,
-          [a.sx + (a.sE[0] - a.sx) * (1 - a.k) * 0.8, a.sy],
-          a.sR * (0.4 + 0.6 * a.k),
+          a.root && a.t ? a.t.E : a.E,
+          a.D,
+          [a.x + (mid(a.y) - a.x) * (1 - a.k) * 0.8, a.y],
+          a.R * (0.4 + 0.6 * a.k),
           -a.g,
           a.k,
           0,
@@ -1320,6 +1406,7 @@ function burnFrame(d) {
           1.4,
         );
     }
+  pj = null;
   for (const [id, a] of A) if (a.die && a.k <= 0) A.delete(id);
   if (!up && !focus && vw < 0.3)
     for (const p of PR) {
@@ -1366,7 +1453,6 @@ function burnFrame(d) {
     lick(d);
   }
   pj = null;
-  if (warp) for (const o of order) if (near(o)) paintTree(o, 0);
   for (const [, a] of A)
     if (a.o > 0.3 && !still && Math.random() < a.o * d * 5 && a.sx != null && !a.off && sparks.length < 160) {
       const n = Math.random() * 6.28;
@@ -1507,12 +1593,18 @@ function place() {
       x = a.sx * cam.s + cam.x,
       y = a.sy * cam.s + cam.y;
     b.style.zIndex = a.t ? Math.round(900 / (a.t.d + 1)) : '';
-    b.style.width = b.style.height = r * 2 + 'px';
-    b.style.transform = `translate(${x - r}px,${y - r}px)`;
+    // On the ground a loop is flatter than it is wide, and its name sits just below.
+    const rv = Math.max(22, (a.sV ?? a.sR) * cam.s * 1.08);
+    b.style.width = r * 2 + 'px';
+    b.style.height = rv * 2 + 'px';
+    b.style.transform = `translate(${x - r}px,${y - rv}px)`;
     const s = b.firstChild,
       sd = !up && !focus && a.i - adv > 1.5;
     b.classList.toggle('sd', sd);
-    b.classList.toggle('lf', sd && (a.t ? a.sx < a.sE[0] && x - r > 84 : a.n % 2 === 1));
+    b.classList.toggle(
+      'lf',
+      sd && (a.t ? a.sx < (a.t.at(a.t.E[0] ?? a.x, a.y)?.[0] ?? a.sx) && x - r > 84 : a.n % 2 === 1),
+    );
     b.style.visibility =
       y - r > H || y + r < 0 || x - r > W || x + r < 0 || (!up && !focus && a.i - adv > 4.7)
         ? 'hidden'
