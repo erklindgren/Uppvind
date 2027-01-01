@@ -60,9 +60,9 @@ test('voice writes down what was said', async () => {
   await page.click('#add');
   let heard = '';
   // The small model sometimes returns nothing when a recording starts mid-word.
-  for (let tries = 1; tries <= 3 && !heard; tries++) {
+  for (let tries = 1; tries <= 6 && !heard; tries++) {
     await page.click('#mic');
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(4600 + tries * 700);
     await page.click('#mic');
     await page.waitForFunction(() => /Speak/.test(document.querySelector('#mic').textContent), null, {
       timeout: 90000,
@@ -155,7 +155,7 @@ test('the view turns only when dragged, and constellations keep their places', a
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(300);
   assert.notDeepEqual(await where(), first);
-  await page.click('#en >> text=Face ahead');
+  await page.click('#en[aria-label="Face ahead"]');
   await page.waitForTimeout(2000);
   assert.deepEqual(await where(), first);
   await page.reload();

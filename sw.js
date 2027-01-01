@@ -1,5 +1,5 @@
 // Lets Uppvind open with no connection, and refuses requests to any other server.
-const APP = 'uppvind-app-16';
+const APP = 'uppvind-app-17';
 // The AI engine and models are large and never change under the same name.
 // Raise this number when scripts/build.mjs moves to new versions.
 const AI = 'uppvind-ai-1';
@@ -16,6 +16,7 @@ const SHELL = [
   'js/sky.js',
   'js/scenery.js',
   'js/skyfx.js',
+  'js/night.js',
   'js/ideas.js',
   'js/store.js',
   'js/theme.js',

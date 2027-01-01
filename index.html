@@ -2,10 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Uppvind: your energy as a river of flame</title>
+    <title>Uppvind: your energy as a river</title>
     <meta
       name="description"
-      content="Uppvind is a prototype task and project tracker drawn as a first-person ride over a river of flame. Each open task is a curl of fire that forks off the main current and drains it until you close it; big loops open up to show smaller loops inside. Repeating tasks live in a popup with schedules such as every day, certain days or every other day. A daily energy check sets how strong the river runs, and focus sessions time one loop. Rising up shows every open loop from above and every closed one behind you, gathering into the river as you travel back to today. Settings change the colors and import or export tasks. People add, close, park and search loops, and skip ahead a day to see overdue ones change color. Also: open loops app, to-do list, visual task manager."
+      content="Uppvind is a prototype task and project tracker drawn as a first-person ride over a river of water, fire or neon wireframe. Each open task is a curl that forks off the main current and drains it until you close it; big loops open up to show smaller loops inside. Repeating tasks live in a popup with schedules such as every day, certain days or every other day. A daily energy check sets how strong the river runs, and focus sessions time one loop. Rising up shows every open loop from above and every closed one behind you, gathering into the river as you travel back to today. Settings change the colors and import or export tasks. People add, close, park and search loops, and skip ahead a day to see overdue ones change color. Also: open loops app, to-do list, visual task manager."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
@@ -16,7 +16,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Uppvind" />
     <link rel="icon" href="icon.svg" />
-    <meta name="theme-color" content="#0d0710" />
+    <meta name="theme-color" content="#04131a" />
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
@@ -24,7 +24,7 @@
       <canvas
         id="gl"
         role="img"
-        aria-label="A river of flame seen from just above its surface, with open loops curling off it"
+        aria-label="A river seen from just above its surface, with open loops curling off it"
       ></canvas>
       <header>
         <div>
@@ -314,7 +314,10 @@
           <h3>Horizon</h3>
           <div class="row" id="scn"></div>
           <h3>Motion</h3>
-          <p>Hold still stops the animation and saves battery.</p>
+          <p>
+            Hold still stops all animation, including the occasional shooting star, satellite and aurora, and
+            saves battery.
+          </p>
           <div class="row"><button id="mot" aria-pressed="false">Hold still</button></div>
           <h3>Prefer a list?</h3>
           <p>See your loops as a plain list, grouped by what each one needs.</p>
@@ -323,7 +326,7 @@
         <div class="tab" id="t-cal" role="tabpanel" aria-labelledby="b-cal" hidden>
           <h3>Your calendar</h3>
           <p>
-            See how full each day is next to your loops. Events never draw on your fire. A packed day narrows
+            See how full each day is next to your loops. Events never draw on your river. A packed day narrows
             the channel it runs in and puts fewer loops in front of you. Only titles and times are kept, and
             only on this device.
           </p>
@@ -445,7 +448,7 @@
           river, what you've taken on as loops that draw from it, and what you might do as stars above.
         </p>
         <p>
-          The river can be fire, water or a wireframe. Drag to look all the way around it. The stars stay
+          The river can be water, fire or a wireframe. Drag to look all the way around it. The stars stay
           where they are, and each one can hold more, as deep as you like.
         </p>
         <button class="go" id="about">How this works</button>
@@ -493,19 +496,19 @@
         <h2 id="h1ab" tabindex="-1">Open loops cost energy. Closing them gives it back.</h2>
         <p><b>Uppvind</b> is Swedish for updraft: rising warm air that lifts you and keeps a fire fed.</p>
         <p>
-          This river of flame is your energy. Every unfinished thing forks off it and feeds on it until you
-          close it, park it or let it go.
+          This river is your energy. Every unfinished thing forks off it and feeds on it until you close it,
+          park it or let it go.
         </p>
         <h3>What you're looking at</h3>
         <dl>
           <div>
-            <dt>The channel and the fire</dt>
+            <dt>The channel and the river</dt>
             <dd>
               The channel is your capacity: how much room today has. Your check-in sets it, and a busy
-              calendar narrows it. The fire in it is your throughput: what's really moving once open loops
-              have drawn on it and closed ones have given back. A wide channel with thin fire means loops are
-              draining you. A narrow one running full means you're doing all today has room for. Getting lost
-              in something lifts the fire over its banks.
+              calendar narrows it. The river in it is your throughput: what's really moving once open loops
+              have drawn on it and closed ones have given back. A wide channel with a thin river means loops
+              are draining you. A narrow one running full means you're doing all today has room for. Getting
+              lost in something lifts the river over its banks.
             </dd>
           </div>
           <div>
@@ -521,11 +524,12 @@
             <dd>
               The view moves only when you move it. Drag sideways to circle the river, and turn all the way
               round to face what you've closed. Drag the sky up or down to look higher or from overhead. Two
-              fingers, or a right-click drag, do both at once. Face ahead brings you back.
+              fingers, or a right-click drag, do both at once. The button with a head on it faces you forward
+              again.
             </dd>
           </div>
           <div>
-            <dt>Fire, water or wireframe</dt>
+            <dt>Water, fire or wireframe</dt>
             <dd>
               Choose how the river looks in Settings. Each look remembers its own colors. Everything works the
               same in all three.
@@ -545,10 +549,10 @@
             <dd>
               Ideas, before they ask anything of you. Related ones gather into constellations. Pinch one open
               to zoom in, and keep going: you never have to tap. Or tap it for its name, or hold it to fly
-              there. Every star can hold more stars, notes, photos, sketches and links, with no last level.
-              Each constellation keeps its place, so you can learn where things are. Turn or look up to find
-              more. Drag a star or a whole constellation down to the river to make it a loop. Its star burns
-              while the loop is open and turns gold when you close it.
+              there. With a mouse, scroll over it. Every star can hold more stars, notes, photos, sketches and
+              links, with no last level. Each constellation keeps its place, so you can learn where things
+              are. Turn or look up to find more. Drag a star or a whole constellation down to the river to
+              make it a loop. Its star burns while the loop is open and turns gold when you close it.
             </dd>
           </div>
           <div>
@@ -623,7 +627,7 @@
         </dl>
         <h3>What it can't claim</h3>
         <p>
-          The flame is a picture, not a measurement. How much each loop pulls, how fast overdue grows and how
+          The river is a picture, not a measurement. How much each loop pulls, how fast overdue grows and how
           much carries over to tomorrow are design choices, not findings.
         </p>
         <p>

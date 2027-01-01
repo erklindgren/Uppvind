@@ -4,8 +4,8 @@
 // carried through here: screen point -> place on the ground -> the turned view.
 // Turned to nothing, it gives back exactly what it was given.
 //   turn: radians to the right.  tilt: radians higher (+) or lower (-) than usual.
-export const LOOK_UP = -0.4;
-export const LOOK_DOWN = 1.0;
+export const LOOK_UP = -1.25;
+export const LOOK_DOWN = 1.12;
 
 export function makeCamera() {
   let W = 390,
@@ -27,8 +27,10 @@ export function makeCamera() {
   const set = () => {
     // Looking up only tips your head back. Looking down lifts you over the river.
     const e = e0 + Math.max(tilt, -0.04),
-      r = D * Math.cos(e);
-    up = D * Math.sin(e);
+      // The farther overhead you go, the higher you climb, so more comes into view.
+      far = D * (1 + 0.7 * Math.max(0, tilt) ** 1.5),
+      r = far * Math.cos(e);
+    up = far * Math.sin(e);
     st = Math.sin(turn);
     ct = Math.cos(turn);
     sp = Math.sin(tilt);
@@ -56,6 +58,9 @@ export function makeCamera() {
     },
     get turn() {
       return turn;
+    },
+    get tilt() {
+      return tilt;
     },
     get f() {
       return f;

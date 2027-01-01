@@ -3,6 +3,7 @@ import { getMedia, putMedia } from './store.js';
 import { skySpot } from './camera.js';
 import { makeDepth } from './depth.js';
 import { drawScene, tallest } from './scenery.js';
+import { makeNight } from './night.js';
 import { makeFx } from './skyfx.js';
 import { BOARD, INNER, glow, lines, nameFor, patch, place, radius, readIdea, spot } from './stars.js';
 
@@ -252,7 +253,7 @@ export function makeSky(api) {
   function scenery() {
     const TH = api.TH(),
       wire = api.S().look === 'wire',
-      kind = api.S().scene || 'Mountains',
+      kind = api.S().scene || 'Pines',
       tall = tallest(base),
       round = Math.round(api.eye.uniforms.f * Math.PI * 2),
       key = [kind, W, base, round, wire, TH.css['--bg'], TH.css['--b1'], TH.css['--b2']].join();
@@ -333,6 +334,7 @@ export function makeSky(api) {
         c.fillRect(sx, sy, r, r);
       }
     }
+    if (alpha > 0.02 && k < 1) night.draw(d, alpha * (1 - k), base, TH);
     // Each constellation slides between its small place in the ride and its real one.
     const sl = slots();
     for (const g of sky().g) {
@@ -492,13 +494,14 @@ export function makeSky(api) {
     let held2 = null;
     if (drag?.px != null) {
       const from = on ? H * 0.45 : Math.max(40, hz * 0.7),
-        end = on ? H - 92 : hz + 36;
+        end = on ? H - 92 : Math.min(hz + 36, H * 0.72);
       held2 = { x: drag.px, y: drag.py, h: Math.max(0, Math.min(1, (drag.py - from) / (end - from))) };
     }
     fx.draw(d, TH, ink, held2);
     dom(k, fade, pos);
   }
-  const fx = makeFx(c, sprite, api);
+  const fx = makeFx(c, sprite, api),
+    night = makeNight(c, sprite, api);
 
   /* ---------- grid and guides ---------- */
   function tidy(k, ink) {
@@ -725,14 +728,26 @@ export function makeSky(api) {
     fly(t);
     api.stash();
   }
-  // A pinch that began in the ride opens the sky and keeps going. fingers: id to [x, y].
-  function pinchIn(fingers, x, y) {
+  // The constellation at, or close to, a spot in the ride.
+  function nearby(x, y) {
     let t = null,
       d = 1;
     for (const [id, r] of ride) {
       const q = Math.hypot(r.x - x, r.y - y) / Math.max(70, r.size * 0.8);
       if (r.a > 0.2 && q < d) [d, t] = [q, { g: id }];
     }
+    return t;
+  }
+  let arriving = 0;
+  function wheelIn(x, y) {
+    open(nearby(x, y));
+    api.learn('sky');
+    // The rest of the same flick shouldn't overshoot.
+    arriving = performance.now() + 450;
+  }
+  // A pinch that began in the ride opens the sky and keeps going. fingers: id to [x, y].
+  function pinchIn(fingers, x, y) {
+    const t = nearby(x, y);
     letGo();
     open(t);
     // The fingers have it from here, not the usual flight.
@@ -844,7 +859,7 @@ export function makeSky(api) {
     if (drag) drop(null);
     if (!keep) pts.clear();
   }
-  const river = (y) => (on ? y > H - 92 : y > hz + 36);
+  const river = (y) => (on ? y > H - 92 : y > Math.min(hz + 36, H * 0.72));
   box.addEventListener('pointerdown', (ev) => {
     if (ev.button) return;
     const [x, y] = where(ev);
@@ -981,6 +996,7 @@ export function makeSky(api) {
     (ev) => {
       if (!on) return;
       ev.preventDefault();
+      if (performance.now() < arriving) return;
       to = null;
       const [x, y] = where(ev);
       if (ev.ctrlKey || !ev.shiftKey) zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0022)), x, y);
@@ -1404,6 +1420,7 @@ export function makeSky(api) {
     sync,
     open,
     pinchIn,
+    wheelIn,
     letGo,
     close,
     back,

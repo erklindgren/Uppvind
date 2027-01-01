@@ -105,6 +105,7 @@ function samples() {
   S.scene = seenScene;
   S.look = seenLook;
   S.looks = seenLooks;
+  firstLook();
   S.sky = sampleSky();
   pastSamples();
 }
@@ -223,10 +224,13 @@ function save(mine = true) {
   stash();
 }
 const stash = () => write(KEY, S).catch(() => {});
+// Water and pines, unless someone had already picked their own colors for the fire.
+const firstLook = () => (S.look ??= S.theme ? 'fire' : 'water');
 function fill() {
   S.areas ??= [...AREAS];
   S.tips ??= {};
   if (isOldDefault(S.theme)) delete S.theme;
+  firstLook();
   S.cals ??= [];
   S.log ??= [];
   S.hist ??= {};
@@ -313,6 +317,9 @@ const MI = [
   '<path fill="var(--hot)" stroke="var(--hot)" d="M12.500 1.500c.5 4.500 6.500 7 6.500 13a7 7 0 0 1-14 0c0-3 1.500-5 3-6.500.3 1.300 1 2 1.800 2.300C9 7 10.500 3.500 12.500 1.500z"/><path fill="var(--sheet)" stroke="none" d="M12 12.500c.3 1.700 2.600 2.400 2.600 4.800a2.600 2.600 0 0 1-5.200 0c0-1.900 2.100-2.700 2.600-4.800z"/>',
 ];
 let enText = '';
+// A head looking forward.
+const HEAD =
+  '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.200 21v-3.800C5 15.700 4 13.600 4 11.200 4 6.700 7.400 3.500 11.700 3.500c4 0 6.800 2.700 7 6.400l1.800 2.900c.3.600 0 1.100-.6 1.100h-1.200v2.300c0 1.300-.9 2.200-2.200 2.200h-2V21"/></svg>';
 // text: a way back ("To now"). Otherwise the button shows today's energy.
 function enUI(text = '') {
   const m = mood(),
@@ -320,11 +327,13 @@ function enUI(text = '') {
   if (k === enText) return;
   enText = k;
   const b = $('en');
-  b.classList.toggle('ic', !text);
-  if (text) b.textContent = text;
+  const face = text === 'Face ahead';
+  b.classList.toggle('ic', !text || face);
+  if (face) b.innerHTML = HEAD;
+  else if (text) b.textContent = text;
   else b.innerHTML = svg(MI[m]) + (inFlow() ? '<i class="fl"></i>' : '');
   b.setAttribute('aria-label', text || 'Energy: ' + MOODS[m] + (inFlow() ? ', in flow today' : ''));
-  b.title = text ? '' : 'Energy: ' + MOODS[m];
+  b.title = face ? text : text ? '' : 'Energy: ' + MOODS[m];
 }
 const mood = () => (S.mood && S.mood.d === day() ? S.mood.v : 0),
   inFlow = () => S.flow === day();
@@ -515,7 +524,7 @@ float gl=exp(-abs(y)*22.)*exp(-pow((s.x-mx)/r.x*2.2,2.));
 /* Where this pixel lands on the ground. o: camera x, z, height. a: sin and cos of turn, then tilt. */
 float yv=(s.y-h0)/f,fw=a.w-yv*a.z,dn=max(1e-4,a.z+yv*a.w),k=o.z/dn,rt=(s.x-r.x*.5)/f*k;fw*=k;
 vec2 G=vec2(o.x+rt*a.y+fw*a.x,o.y+fw*a.y-rt*a.x);float far=length(G-o.xy);
-if(y<0.){c=mix(cL,cT,clamp(-y*5.5,0.,1.));float N=floor(6.28319*f*42./r.y),cw=6.28319*f/N;vec2 g=vec2((s.x-r.x*.5)/cw+pan*N/6.28319,(s.y-hz)/cw);vec2 i=floor(g);i.x=mod(i.x,N);float q=h(i+3.);vec2 p=fract(g)-.5;c+=step(.93,q)*smoothstep(.13,.0,length(p))*(.35+.3*sin(t*.5+q*90.))*mix(1.,-.6,lt);}
+if(y<0.){c=mix(cL,cT,clamp(-y*5.5,0.,1.));float N=floor(6.28319*f*42./r.y),cw=6.28319*f/N;vec2 g=vec2((s.x-r.x*.5)/cw+pan*N/6.28319,mix((s.y-hz)/cw,(s.y-h0)/cw+o.w*N/6.28319,step(1e-5,abs(o.w))));vec2 i=floor(g);i.x=mod(i.x,N);float q=h(i+3.);vec2 p=fract(g)-.5;c+=step(.93,q)*smoothstep(.13,.0,length(p))*(.35+.3*sin(t*.5+q*90.))*mix(1.,-.6,lt);}
 else if(lk>1.5){float w=gr(vec2(G.x*2.,G.y*2.+t*1.1));c=cG+mix(cN*.55,(cN-1.)*.5,lt)*w*exp(-far*.07)+cN*.05*exp(-y*9.)*(1.-lt);}
 else{float w=fb(vec2(G.x*r.y/r.x*1.1,G.y*2.+t*mix(2.4,1.3,min(1.,lk))));w=mix(w,.5,smoothstep(3.,24.,far));c=mix(cG,cS,min(1.,w*w*1.7))*mix(.55+.6*smoothstep(0.,.5,y),1.,lt);}
 c=mix(c+cW*gl*mix(.6,.4,step(.5,lk))*E,mix(c,cW,min(1.,gl*.45*E)),lt);gl_FragColor=vec4(c,1.);}`;
@@ -1102,11 +1111,12 @@ function inner(o, a, d, live) {
     inner(k, c, d, live);
   });
 }
-// Loops stand up from the ground and always face you, so their names stay readable.
+// Each loop keeps its own spot on the ground beside the river, from any angle,
+// and is drawn round and facing you so its name stays readable.
 function stand(a, root) {
   if (!warp) a.t = null;
   else if (root) {
-    const p = carry(a.x, a.E[1]),
+    const p = carry(a.x, a.y),
       e = carry(a.E[0], a.E[1]),
       n = carry(a.E[0] + a.D[0] * 12, a.E[1] + a.D[1] * 12);
     if (!p || !e || !n || p[2] > 2.6) a.t = { off: true };
@@ -1115,7 +1125,7 @@ function stand(a, root) {
       a.t = {
         s: p[2],
         x: p[0] - a.x * p[2],
-        y: p[1] - a.E[1] * p[2],
+        y: p[1] - a.y * p[2],
         d: p[3],
         b: Math.min(1, (2.6 - p[2]) * 1.6),
         front: p[3] < e[3] - 0.05,
@@ -1401,7 +1411,7 @@ function burnFrame(d) {
   gl.uniform1f(u(B, 'hz'), (warp ? eye.horizon : hz) * R);
   gl.uniform1f(u(B, 'h0'), hz * R);
   gl.uniform1f(u(B, 'f'), g.f * R);
-  gl.uniform4f(u(B, 'o'), g.X, g.Z, g.up, 0);
+  gl.uniform4f(u(B, 'o'), g.X, g.Z, g.up, warp ? eye.tilt : 0);
   gl.uniform4f(u(B, 'a'), g.st, g.ct, g.sp, g.cp);
   gl.uniform1f(u(B, 'pan'), eye.turn);
   gl.uniform1f(u(B, 'lk'), LK);
@@ -1716,7 +1726,7 @@ function close(o) {
   if (!still) wave = 3.2;
   const lit =
     (o.star && S.sky.s.some((x) => x.id === o.star)) || (o.con && S.sky.g.some((x) => x.id === o.con));
-  const m = lit ? 'Closed. Its star is lit.' : 'Closed. That flame is back in your current.';
+  const m = lit ? 'Closed. Its star is lit.' : 'Closed. That energy is back in your current.';
   change(m, () => {
     o.s = 'done';
     o.done = day();
@@ -2187,7 +2197,7 @@ function tip() {
   $('hint').hidden = !tipNow;
   if (tipNow)
     $('htxt').textContent = {
-      hold: 'Press and hold a single flame to close it.',
+      hold: 'Press and hold a single loop to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
       sky: 'Those are your ideas. Pinch one open to zoom in, and keep going.',
       look: 'Drag sideways to look around. Drag the sky to look up or down.',
@@ -2233,6 +2243,8 @@ let toNow = false,
   stopHold = null;
 const pts = new Map(),
   stg = $('stage');
+let squeeze = 0,
+  squeezed = 0;
 // The loop with something inside it that's under, or close to, a spot on screen.
 function loopAt(x, y) {
   let best = null,
@@ -2407,7 +2419,31 @@ stg.addEventListener(
 stg.addEventListener(
   'wheel',
   (e) => {
-    if (focus || S.ses || sky.on || (up && lens)) return;
+    if (S.ses || sky.on || (up && lens)) return;
+    const r = stg.getBoundingClientRect(),
+      x = e.clientX - r.left,
+      y = e.clientY - r.top;
+    // Scrolling in over the sky goes to the ideas under the mouse, and keeps going from there.
+    if (!up && !focus && e.deltaY < 0 && y < eye.horizon && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+      e.preventDefault();
+      return sky.wheelIn(x, y);
+    }
+    // A trackpad pinch arrives as a wheel with Ctrl held. Over a loop, it goes in or out.
+    if (e.ctrlKey) {
+      e.preventDefault();
+      squeeze += e.deltaY;
+      clearTimeout(squeezed);
+      squeezed = setTimeout(() => (squeeze = 0), 300);
+      if (Math.abs(squeeze) < 24) return;
+      const o = squeeze < 0 && loopAt(x, y),
+        f = squeeze > 0 && focus && find(focus);
+      squeeze = 0;
+      if (o) focus = o.id;
+      else if (f) focus = f.p ? f.p.id : null;
+      else return;
+      return render();
+    }
+    if (focus) return;
     if (!up) {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return turnBy(e.deltaX / eye.f, 0);
       if (e.shiftKey) return turnBy(0, e.deltaY / eye.f);
@@ -2421,7 +2457,7 @@ stg.addEventListener(
     scr = Math.max(-PH, Math.min(maxScr(), scr - e.deltaY));
     if (still) frame(0.016);
   },
-  { passive: true },
+  { passive: false },
 );
 stg.addEventListener('contextmenu', (e) => {
   if (!up && !focus && !sky.on && !e.target.closest('input,a,img')) e.preventDefault();
@@ -3520,7 +3556,7 @@ $('skip').onclick = () => {
   S.off++;
   dawn();
   render();
-  toast("A new morning. A little of yesterday's flame carried over.", true);
+  toast("A new morning. A little of yesterday's energy carried over.", true);
   checkIn(true);
 };
 const undo = () => {
@@ -3652,13 +3688,13 @@ function gauge() {
     'aria-label',
     'Your channel is ' +
       Math.round((room / 1.1) * 100) +
-      '% of a usual day, and fire fills ' +
+      '% of a usual day, and your river fills ' +
       Math.round(Math.min(1, fill) * 100) +
       '% of it',
   );
   c.append(f);
   p.textContent = inFlow()
-    ? 'You got lost in something today, so the fire is running over its banks.'
+    ? 'You got lost in something today, so the river is running over its banks.'
     : reading(room, fill);
   h.textContent = 'Room today';
   r.className = 'three';
@@ -3836,8 +3872,8 @@ $('abfresh').onclick = () => {
 };
 // Each look keeps its own colors, so trying one never loses what you had.
 const LOOKS = [
-  ['fire', 'Fire', 'Ember night'],
   ['water', 'Water', 'Clear river'],
+  ['fire', 'Fire', 'Ember night'],
   ['wire', 'Wireframe', 'Neon grid'],
 ];
 function lookUI() {
@@ -3845,9 +3881,9 @@ function lookUI() {
     ...LOOKS.map(([k, n, colors]) => {
       const b = document.createElement('button');
       b.textContent = n;
-      b.setAttribute('aria-pressed', (S.look || 'fire') === k);
+      b.setAttribute('aria-pressed', S.look === k);
       b.onclick = () => {
-        const was = S.look || 'fire';
+        const was = S.look;
         if (was === k) return;
         const [, bg, flame, late] = THEMES.find((t) => t[0] === colors);
         S.looks = { ...S.looks, [was]: S.theme || { ...DEFAULT } };
@@ -3865,7 +3901,7 @@ function sceneUI() {
     ...SCENES.map((n) => {
       const b = document.createElement('button');
       b.textContent = n;
-      b.setAttribute('aria-pressed', (S.scene || 'Mountains') === n);
+      b.setAttribute('aria-pressed', (S.scene || 'Pines') === n);
       b.onclick = () => {
         S.scene = n;
         save(false);

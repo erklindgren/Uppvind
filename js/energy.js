@@ -37,9 +37,9 @@ export function river({ mood = 0, load = 0, carried = 0, boost = 1, space = 1 })
 export function reading(room, fill) {
   const wide = room >= 0.95,
     full = fill >= 0.78;
-  if (wide && full) return 'Room and fire to match. A good day for a big one.';
+  if (wide && full) return 'Room, and a river to match. A good day for a big one.';
   if (wide)
-    return "There's room today, but open loops are drawing your fire off. Closing or parking a few brings it back.";
+    return "There's room today, but open loops are drawing your river off. Closing or parking a few brings it back.";
   if (full) return "A narrower day, and you're filling it. That's plenty.";
   return 'A narrow day, and loops are drawing on it too. Setting one down will help more than pushing.';
 }

@@ -1,10 +1,10 @@
 // A theme is three colors: background, flame and overdue. Everything else is worked out from them.
 export const THEMES = [
+  ['Clear river', '#04131a', '#22a7c9', '#ff6b9a'],
   ['Ember night', '#0d0710', '#ff6b14', '#ff3f86'],
   ['Violet ember', '#0d0710', '#ff6b14', '#a64dff'],
   ['Aurora', '#06120f', '#22c98a', '#ff7ab8'],
   ['Deep water', '#06101c', '#2f8fff', '#ff9a3c'],
-  ['Clear river', '#04131a', '#22a7c9', '#ff6b9a'],
   ['Neon grid', '#03060f', '#14d8ff', '#ff3fb4'],
   ['Rose dusk', '#170812', '#ff4f8b', '#5fd0ff'],
   ['Moonlight', '#101114', '#b9c2d6', '#ff8a4c'],
@@ -12,10 +12,12 @@ export const THEMES = [
   ['Meadow', '#f1f6ea', '#3f9a3a', '#c2367a'],
   ['Paper', '#ffffff', '#d23b2a', '#1f5fd0'],
 ];
-export const DEFAULT = { bg: '#0d0710', flame: '#ff6b14', late: '#ff3f86' };
+export const DEFAULT = { bg: '#04131a', flame: '#22a7c9', late: '#ff6b9a' };
+// The fire this began with, tuned by hand.
+const EMBER = { bg: '#0d0710', flame: '#ff6b14' };
 // The first version's default. Anyone who never chose it moves to the new one.
 const OLD_LATE = '#599eff';
-export const isOldDefault = (t) => t?.late === OLD_LATE && t.bg === DEFAULT.bg && t.flame === DEFAULT.flame;
+export const isOldDefault = (t) => t?.late === OLD_LATE && t.bg === EMBER.bg && t.flame === EMBER.flame;
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const hex = (c) =>
@@ -76,7 +78,7 @@ export function derive(t) {
   while (lum(bg) > 0.07 && lum(bg) < 0.25) bg = mix(bg, [0, 0, 0], 0.08);
   while (lum(bg) >= 0.25 && lum(bg) < 0.6) bg = mix(bg, [1, 1, 1], 0.08);
   const light = lum(bg) > 0.3;
-  const stock = hex(fl) === DEFAULT.flame,
+  const stock = hex(fl) === EMBER.flame,
     stockLate = hex(lt) === OLD_LATE;
   const F = stock
     ? [
