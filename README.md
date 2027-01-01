@@ -4,7 +4,7 @@ A project tracker that shows your energy as a river: of water, of fire, or drawn
 
 The river runs in a channel. The channel is your capacity: how much room today has. The river is your throughput: how much is really moving through it. They change for different reasons, so you can tell a small day from a drained one.
 
-Every unfinished task is a loop: an energy whirlpool that pulls current out of the river and keeps it spinning. Close the loop and that energy flows back to you. Big loops sit farther out and hold smaller ones. Overdue loops turn a different color and pull harder. Drag the river to travel ahead to what's coming, or back through what you've closed. Rise up to see it all from above, or open the calendar to see what's due and how full each day is.
+Every unfinished task is a loop: an energy whirlpool that pulls current out of the river and keeps it spinning. Close the loop and that energy flows back to you. Big loops hold smaller ones, and a longer arm means you've said it matters more. Overdue loops turn a different color and pull harder. Drag the river to travel ahead to what's coming, or back through what you've closed. Rise up to see it all from above, or open the calendar to see what's due and how full each day is.
 
 Drag sideways to circle the river, or drag the sky to look up or from overhead. Turn all the way round and you're facing everything you've closed. The view moves only when you move it.
 
@@ -23,7 +23,7 @@ Above the river is a sky for ideas you haven't committed to. Related ones gather
 | Travel ahead or back      | Drag the river down or up        | Drag, or scroll                            | Up and Down           |
 | Look around               | Drag sideways                    | Drag or scroll sideways                    | Left and Right        |
 | Look up, or from overhead | Drag the sky, or use two fingers | Right-click drag, or Shift while scrolling | Shift with Up or Down |
-| Go inside a loop          | Pinch it open, or tap it         | Click it                                   | Enter                 |
+| Go inside a loop          | Pinch it open, or tap it         | Click it, or scroll in over it             | Enter                 |
 | Return to today           | Tap the head, or **To now**      | Same                                       | T                     |
 | See everything from above | Pinch, or tap the cloud          | Click the cloud                            | L opens the list      |
 | Zoom into the stars       | Pinch one open, or hold it       | Scroll in over them                        | S                     |

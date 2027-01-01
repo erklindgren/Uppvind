@@ -1071,6 +1071,8 @@ function ease(a, f, v, d, r = 4) {
 }
 // 1 for a single task, growing slowly with how much is inside.
 const wide = (o) => Math.min(2.4, Math.sqrt(count(o)));
+// How long a loop's arm is: 0 for a little, 1 as usual, 2 for what matters a lot.
+const matters = (o) => o.imp ?? 1;
 function layout(d) {
   const rs = top5();
   PS = places();
@@ -1079,7 +1081,9 @@ function layout(d) {
     bend[i] ??= 0;
     const o = rs[i],
       g = i % 2 ? -1 : 1,
-      tg = o ? -g * (0.17 + 0.045 * (wide(o) - 1) - 0.1 * ss()) * Math.pow(slotP(i), 0.6) : 0;
+      tg = o
+        ? -g * (0.18 + 0.04 * (wide(o) - 1) + 0.045 * (matters(o) - 1) - 0.1 * ss()) * Math.pow(slotP(i), 0.6)
+        : 0;
     bend[i] = still ? tg : bend[i] + (tg - bend[i]) * Math.min(1, d * 3);
   }
   knots();
@@ -1091,7 +1095,7 @@ function layout(d) {
       y = slotY(i),
       p = slotP(i),
       R = U * Math.min(0.17, 0.1 + 0.03 * Math.sqrt(count(o))) * Math.pow(p, 0.72) * (1 + od(o) * 0.12);
-    const clear = 1.55 + 0.22 * wide(o),
+    const clear = 2.15 + 0.2 * wide(o) + [-0.6, 0, 2][matters(o)],
       X = Math.max(
         R * 1.15 + 4,
         Math.min(
@@ -1117,7 +1121,7 @@ function layout(d) {
     a.g = -g;
     a.i = PX(i);
     a.n = i;
-    a.clear = clear;
+    ease(a, 'clear', clear, d, 3);
     const ey = Math.min(H * 1.04, y + a.R * 2.05),
       dx = mid(ey - 10) - mid(ey),
       dl = Math.hypot(dx, 10);
@@ -1155,17 +1159,10 @@ function inner(o, a, d, live) {
     inner(k, c, d, live);
   });
 }
-// Straight ahead, a loop is a round curl on the screen. As you turn or climb it
-// settles onto the ground, a true ring on the same plane as the river, and is
-// carried through the camera like everything else there.
+// A loop lies on the ground, a true ring on the same plane as the river, whichever
+// way you face. It only lifts to face you when you go inside or rise above it all.
 let bkNow = null;
-const flat01 = () => {
-  const t = Math.min(
-    1,
-    Math.hypot(eye.turn - Math.round(eye.turn / 6.28319) * 6.28319, Math.max(0, eye.tilt)) / 0.45,
-  );
-  return t * t * (3 - 2 * t);
-};
+const flat01 = () => lookK * lookK * (3 - 2 * lookK) * (1 - ss());
 // The river's middle at a depth on the ground, ahead of you or behind.
 const midAt = (z) => {
   if (z < bkNow.z1) return bkNow.x(-z);
@@ -1174,14 +1171,20 @@ const midAt = (z) => {
 };
 function settleDown(a) {
   const gz = eye.ground(a.x, a.y)[1],
-    Rg = ((a.R * gz) / eye.f) * 1.15,
+    Rg = ((a.R * gz) / eye.f) * 1.2,
+    side = -a.g,
     bank = (Math.max(cw(a.y), rw(a.y, true)) * gz) / eye.f,
     // Clear of the bank by its own size and then some, so nothing ever overlaps.
-    gx = midAt(gz) - a.g * (bank + Rg * ((a.clear || 1.8) + 0.25)),
+    // and kept on a narrow screen when you face straight down the river.
+    room = Math.max(bank + Rg * 1.5, ((W / 2 - 12) * gz) / eye.f - Rg * 1.15 - side * midAt(gz)),
+    gx = midAt(gz) + side * Math.min(room, bank + Rg * (a.clear || 2)),
     p = carry(a.x, a.y),
     c = eye.see(gx, gz);
   if (!p || !c || c[2] < 0.35) return null;
   const k = flat01(),
+    // Far away the ground is nearly edge-on, so distant rings tip up just enough to read.
+    tip = Math.min(1, 0.68 / Math.max(0.1, 1 - eye.uniforms.up / c[2])),
+    big = (Rg * eye.f) / c[2],
     ze = gz - 2.05 * Rg,
     ge = midAt(ze),
     ux = ge - gx,
@@ -1197,13 +1200,20 @@ function settleDown(a) {
       const u = (x - a.x) / a.R,
         v = (y - a.y) / a.R,
         g = eye.see(gx + u * Rg, gz - v * Rg);
-      return g && [mixed(p[0] + u * a.R * p[2], g[0]), mixed(p[1] + v * a.R * p[2], g[1]), p[2]];
+      if (!g) return null;
+      const e = Math.max(0, Math.min(1, (Math.hypot(u, v) - 1) / 0.9)),
+        t = tip + (1 - tip) * e * e * (3 - 2 * e);
+      return [
+        mixed(p[0] + u * a.R * p[2], c[0] + u * big * (1 - t) + (g[0] - c[0]) * t),
+        mixed(p[1] + v * a.R * p[2], c[1] + v * big * (1 - t) + (g[1] - c[1]) * t),
+        p[2],
+      ];
     },
   };
 }
 // Works out where a loop is on screen: its middle, and half its width and height.
 function stand(a, root) {
-  if (!warp) a.t = null;
+  if (!bkNow) a.t = null;
   else if (root) a.t = settleDown(a) || { off: true };
   const t = a.t;
   a.off = !!t?.off;
@@ -1329,7 +1339,7 @@ function burnFrame(d) {
   hz = hz0() - H * 1.5 * ss();
   aimEye(d);
   layout(d);
-  bkNow = warp ? behind() : null;
+  bkNow = flat01() > 0.002 ? behind() : null;
   standAll();
   const f = flow();
   fl = still ? f : fl + (f - fl) * Math.min(1, d * 1.8);
@@ -1365,7 +1375,7 @@ function burnFrame(d) {
     cam.y = H / 2 - ny * cam.s;
   }
   nV = 0;
-  const bk = bkNow;
+  const bk = warp && bkNow;
   const bedA = (1 - ss()) * Math.max(0, Math.min(1, 1 + adv));
   if (bedA > 0.02) {
     const bd = [];
@@ -1386,7 +1396,7 @@ function burnFrame(d) {
   }
   const order = top5().reverse(),
     dist = (o) => A.get(o.id)?.t?.d ?? 0;
-  if (warp) order.sort((a, b) => dist(b) - dist(a));
+  if (bkNow) order.sort((a, b) => dist(b) - dist(a));
   for (const o of order) paintTree(o, 0);
   for (const [, a] of A)
     if (a.die) {
@@ -2336,15 +2346,18 @@ let toNow = false,
 const pts = new Map(),
   stg = $('stage');
 let squeeze = 0,
-  squeezed = 0;
+  squeezed = 0,
+  calmUntil = 0;
 // The loop with something inside it that's under, or close to, a spot on screen.
-function loopAt(x, y) {
-  let best = null,
-    d = 1.7;
+function loopAt(x, y, d = 1.7) {
+  let best = null;
   for (const o of shown()) {
     const a = A.get(o.id);
     if (!a || a.off || a.sx == null || !kids(o).length) continue;
-    const q = Math.hypot(a.sx * cam.s + cam.x - x, a.sy * cam.s + cam.y - y) / Math.max(40, a.sR * cam.s);
+    const q = Math.hypot(
+      (a.sx * cam.s + cam.x - x) / Math.max(36, a.sR * cam.s),
+      (a.sy * cam.s + cam.y - y) / Math.max(30, (a.sV ?? a.sR) * cam.s),
+    );
     if (q < d) [d, best] = [q, o];
   }
   return best;
@@ -2535,7 +2548,23 @@ stg.addEventListener(
       else return;
       return render();
     }
-    if (focus) return;
+    if (performance.now() < calmUntil) return e.preventDefault();
+    const into = e.deltaY < 0 && !e.shiftKey && !up && loopAt(x, y, 1.05),
+      from = e.deltaY > 0 && focus && find(focus);
+    if (focus || into) {
+      e.preventDefault();
+      clearTimeout(squeezed);
+      squeezed = setTimeout(() => (squeeze = 0), 300);
+      squeeze += e.deltaY;
+      if (Math.abs(squeeze) < 50) return;
+      squeeze = 0;
+      if (into) focus = into.id;
+      else if (from) focus = from.p ? from.p.id : null;
+      else return;
+      // One flick is one level.
+      calmUntil = performance.now() + 420;
+      return render();
+    }
     if (!up) {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return turnBy(e.deltaX / eye.f, 0);
       if (e.shiftKey) return turnBy(0, e.deltaY / eye.f);
@@ -2985,6 +3014,22 @@ function sheet() {
     o.due,
     (v) => {
       o.due = v;
+      save();
+      render();
+      sheet();
+    },
+  );
+  $('impb').hidden = !!f.p;
+  chips(
+    'imp',
+    [
+      ['A little', 0],
+      ['As usual', 1],
+      ['A lot', 2],
+    ],
+    matters(o),
+    (v) => {
+      o.imp = v;
       save();
       render();
       sheet();
