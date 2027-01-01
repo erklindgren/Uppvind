@@ -406,7 +406,17 @@ dialog {
   background: var(--sheet);
   color: var(--ink);
   border-radius: 20px 20px 0 0;
+  overflow: hidden;
+}
+/* The contents scroll, not the sheet. A scrolling sheet can black out the river behind it. */
+dialog[open] {
+  display: flex;
+}
+dialog > * {
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 dialog::backdrop {
   background: color-mix(in srgb, var(--bg) 60%, #0000);
@@ -616,9 +626,8 @@ input[type='color'] {
 #impr p {
   color: var(--ink);
 }
-/* Fully clear makes Chromium paint the river black, so keep a faint tint. */
 #dSet::backdrop {
-  background: color-mix(in srgb, var(--bg) 8%, #0000);
+  background: #0000;
 }
 #dSet {
   max-height: 68%;

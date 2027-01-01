@@ -1779,7 +1779,7 @@ function edit(o) {
   $('rlist').hidden = true;
   $('redit').hidden = false;
   if (!dr.open) dr.showModal();
-  dr.scrollTop = 0;
+  dr.firstElementChild.scrollTop = 0;
   draw();
 }
 const edRep = () =>
@@ -2320,7 +2320,7 @@ function about() {
   $('abgo').textContent = S.about ? 'Done' : S.smp ? 'Explore with samples' : 'Start';
   $('abfresh').hidden = !!S.about || !S.smp;
   ab.showModal();
-  ab.scrollTop = 0;
+  ab.firstElementChild.scrollTop = 0;
   $('h1ab').focus({ preventScroll: true });
 }
 ab.addEventListener('close', () => {
@@ -2650,7 +2650,7 @@ $('set').onclick = () => {
   $('impr').replaceChildren();
   $('xmsg').textContent = '';
   ds.showModal();
-  ds.scrollTop = 0;
+  ds.firstElementChild.scrollTop = 0;
 };
 const say2 = (t) => {
   const p = document.createElement('p');

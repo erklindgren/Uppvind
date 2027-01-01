@@ -103,6 +103,8 @@ test('everything still works with the server gone', async () => {
   await once(server, 'exit');
   await page.reload();
   await page.waitForTimeout(1000);
+  // Starting empty also cleared today's check-in, so it asks again.
+  await page.click('#moods >> text=Okay');
   assert.match(await find('making food in the oven'), /bread|loaf/i);
 });
 
