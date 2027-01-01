@@ -105,8 +105,99 @@
         </div>
       </div>
       <div id="sknav" hidden>
-        <button id="skadd">Add an idea</button><button class="pill" id="skmore">Board tools</button>
+        <div id="tools" role="toolbar" aria-label="Board tools">
+          <button class="tl" data-t="star" aria-pressed="false" aria-label="Star" title="Star">
+            <svg
+              viewBox="0 0 24 24"
+              width="25"
+              height="25"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M12.00 4.40L14.12 9.69L19.80 10.07L15.42 13.71L16.82 19.23L12.00 16.20L7.18 19.23L8.58 13.71L4.20 10.07L9.88 9.69z"
+              />
+            </svg></button
+          ><button class="tl" data-t="note" aria-pressed="false" aria-label="Sticky note" title="Sticky note">
+            <svg
+              viewBox="0 0 24 24"
+              width="25"
+              height="25"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4.500 4.500h15v10l-5 5h-10zM19.500 14.500h-5v5" />
+            </svg></button
+          ><button class="tl" data-t="text" aria-pressed="false" aria-label="Text" title="Text">
+            <svg
+              viewBox="0 0 24 24"
+              width="25"
+              height="25"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5.500 7V5h13v2M12 5v14M9.500 19h5" />
+            </svg></button
+          ><button class="tl" data-t="shape" aria-pressed="false" aria-label="Shape" title="Shape">
+            <svg
+              viewBox="0 0 24 24"
+              width="25"
+              height="25"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3.500l8.500 8.500-8.500 8.500L3.500 12z" />
+            </svg></button
+          ><button class="tl" id="tdraw" aria-label="Sketch" title="Sketch">
+            <svg
+              viewBox="0 0 24 24"
+              width="25"
+              height="25"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 20l1.200-4.800L16 4.500l3.500 3.500L8.800 18.800zM13.500 7l3.500 3.500" />
+            </svg></button
+          ><button class="tl" id="skmore" aria-label="More to add" title="More to add">
+            <svg
+              viewBox="0 0 24 24"
+              width="25"
+              height="25"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        </div>
       </div>
+      <form id="quick" hidden>
+        <textarea id="qin" rows="1" enterkeyhint="done" autocomplete="off"></textarea>
+      </form>
       <div id="drop" hidden><span>Drop here to make it a loop</span></div>
       <div id="ses" hidden><b id="clock" role="timer"></b><span id="snm"></span></div>
       <div id="sbar" hidden>
@@ -550,10 +641,13 @@
             <dd>
               Ideas, before they ask anything of you. Related ones gather into constellations. Pinch one open
               to zoom in, and keep going: you never have to tap. Or tap it for its name, or hold it to fly
-              there. With a mouse, scroll over it. Every star can hold more stars, notes, photos, sketches and
-              links, with no last level. Each constellation keeps its place, so you can learn where things
-              are. Turn or look up to find more. Drag a star or a whole constellation down to the river to
-              make it a loop. Its star burns while the loop is open and turns gold when you close it.
+              there. With a mouse, scroll over it. Once inside, it's a whiteboard: double-tap anywhere to add
+              a star, or pick a tool and tap. Double-tap a star to go into its own board. Zoom out and
+              everything you added becomes part of the constellation. Every star can hold more stars, notes,
+              photos, sketches and links, with no last level. Each constellation keeps its place, so you can
+              learn where things are. Turn or look up to find more. Drag a star or a whole constellation down
+              to the river to make it a loop. Its star burns while the loop is open and turns gold when you
+              close it.
             </dd>
           </div>
           <div>
@@ -706,8 +800,9 @@
     </dialog>
     <dialog id="dAddb" aria-labelledby="h1b">
       <div class="in">
-        <h2 id="h1b">Board tools</h2>
+        <h2 id="h1b">Add to this board</h2>
         <div class="tiles">
+          <button id="skadd">Idea by voice, photo or list</button>
           <button id="bnote">Sticky note</button><button id="btext">Text</button
           ><button id="bshape">Shape</button><button id="btable">Table</button><button id="bsk">Sketch</button
           ><button id="bphoto">Photo</button><button id="bscan">Scan a page</button

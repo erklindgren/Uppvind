@@ -10,7 +10,7 @@ Drag sideways to circle the river, or drag the sky to look up or from overhead. 
 
 **[Try the live demo](https://erklindgren.github.io/Uppvind/)**. It opens with sample loops to play with. Choose **Start fresh** when you want it for real.
 
-Above the river is a sky for ideas you haven't committed to. Related ones gather into constellations by tag, shared words or meaning. Each constellation keeps its own place, so you can learn where things are. Pinch one open and keep going: each star can hold more stars, photos, scans, sketches, videos, links, sticky notes, tables and flowcharts, with no limit to how deep you go. Now and then a shooting star, a satellite or an aurora passes over. Drag a star, or a whole constellation, down to the river to make it a loop. It burns while the loop is open and turns gold when you close it.
+Above the river is a sky for ideas you haven't committed to. Related ones gather into constellations by tag, shared words or meaning. Each constellation keeps its own place, so you can learn where things are. Pinch one open and it becomes a whiteboard. Double-tap to add a star right there, or pick a tool and tap. Zoom back out and everything you added is part of the constellation. Keep going in: each star has a board of its own, and can hold more stars, photos, scans, sketches, videos, links, sticky notes, tables and flowcharts, with no limit to how deep you go. Now and then a shooting star, a satellite or an aurora passes over. Drag a star, or a whole constellation, down to the river to make it a loop. It burns while the loop is open and turns gold when you close it.
 
 ## Choose how it looks
 

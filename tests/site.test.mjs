@@ -163,3 +163,22 @@ test('the view turns only when dragged, and constellations keep their places', a
   await page.waitForTimeout(2500);
   assert.deepEqual(await where(), first);
 });
+
+test('double-tapping a constellation writes a star right there', async () => {
+  await page.keyboard.press('Escape');
+  await page.click('#blist');
+  await page.click('#dList [data-x]');
+  await page.keyboard.press('s');
+  await page.waitForTimeout(1500);
+  await page.click('#skall');
+  await page.click('#jl >> text=Game night');
+  await page.waitForTimeout(3000);
+  const { width, height } = page.viewportSize();
+  await page.mouse.dblclick(width * 0.5, height * 0.2);
+  await page.waitForSelector('#quick:not([hidden])');
+  await page.keyboard.type('Learn a card trick');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.st')].some((b) => b.textContent.includes('card trick')),
+  );
+});

@@ -766,9 +766,86 @@ export function wireIdeas(api, sky) {
     $('dJump').showModal();
   };
 
+  /* ---------- writing straight onto the board ---------- */
+  const SAY = { star: 'Name this star', note: 'Write a note', text: 'Write here', shape: 'What goes in it?' };
+  let spot = null;
+  function write(kind, x, y) {
+    done();
+    const v = sky.view,
+      y2 = matchMedia('(pointer: coarse)').matches ? sky.clearOf(y) : y,
+      q = $('quick');
+    // Kept in the board's own terms, so it lands where you tapped even if the view slides.
+    spot = { kind, x, y, v, slid: y2 !== y };
+    since = performance.now();
+    q.className = kind;
+    q.hidden = false;
+    const w = q.offsetWidth,
+      left = Math.max(10, Math.min($('stage').clientWidth - w - 10, x - w / 2));
+    q.style.transform = `translate(${left}px,${y2 + (kind === 'star' ? 14 : -20)}px)`;
+    $('qin').value = '';
+    $('qin').placeholder = SAY[kind];
+    $('qin').setAttribute('aria-label', SAY[kind]);
+    $('qin').style.height = '';
+    $('qin').focus({ preventScroll: true });
+  }
+  function done(keep = true) {
+    const s = spot;
+    if (!s) return;
+    spot = null;
+    const t = $('qin').value.trim();
+    $('quick').hidden = true;
+    if (s.slid) sky.slideBack(s.v);
+    if (!keep || !t) return;
+    if (s.kind === 'star') {
+      const i = readIdea(t.replace(/\s*\n\s*/g, ' '));
+      if (i) sky.drawAt({ ...i, k: i.u ? 'link' : 'idea' }, s.x, s.y, s.v);
+      return;
+    }
+    const n = t.slice(0, 1200),
+      o =
+        s.kind === 'text'
+          ? { w: textSize(n)[0], h: textSize(n)[1] }
+          : s.kind === 'note'
+            ? { w: 120, h: Math.max(90, Math.min(300, 34 + Math.ceil(n.length / 14) * 20)) }
+            : { sh: 'rect', w: 130, h: Math.max(64, 30 + Math.ceil(n.length / 15) * 20) };
+    sky.drawAt({ k: s.kind, c: 0, n, ...o }, s.x, s.y, s.v);
+  }
+  $('qin').oninput = () => {
+    $('qin').style.height = 'auto';
+    $('qin').style.height = Math.min(180, $('qin').scrollHeight + 3) + 'px';
+  };
+  $('qin').onkeydown = (ev) => {
+    if (ev.key === 'Escape') {
+      ev.stopPropagation();
+      done(false);
+    } else if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+      ev.preventDefault();
+      done();
+    }
+  };
+  // A tap's late mouse events would take the focus straight back. And phones only
+  // bring up the keyboard for a focus that comes from the tap itself.
+  let since = 0;
+  $('skyb').addEventListener(
+    'mousedown',
+    (ev) => spot && performance.now() - since < 700 && ev.preventDefault(),
+  );
+  $('skyb').addEventListener('click', () => spot && $('qin').focus({ preventScroll: true }));
+  $('qin').onblur = () => done();
+  $('quick').onsubmit = (ev) => {
+    ev.preventDefault();
+    done();
+  };
+  sky.wire({ place: write, edit: item });
+  for (const b of document.querySelectorAll('#tools [data-t]')) b.onclick = () => sky.setTool(b.dataset.t);
+  $('tdraw').onclick = () => $('bsk').click();
+
   /* ---------- the board's own buttons ---------- */
   $('skback').onclick = sky.back;
-  $('skadd').onclick = () => $('ide').onclick();
+  $('skadd').onclick = () => {
+    $('dAddb').close();
+    $('ide').onclick();
+  };
   $('skgrp').onclick = () => {
     $('dAddb').close();
     $('sksub').textContent = 'Grouping what belongs together...';

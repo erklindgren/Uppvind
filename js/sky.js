@@ -104,6 +104,15 @@ export function makeSky(api) {
     if (sel && !(sel.g ? groups.has(sel.g) : star(sel.s))) pick(null);
     ui();
   }
+  const TINT = [
+    [1, 0.84, 0.42],
+    [1, 0.6, 0.56],
+    [0.66, 0.86, 0.75],
+    [0.66, 0.8, 0.96],
+    [0.85, 0.74, 0.95],
+  ];
+  // How much a board item is a star instead of itself: all of it from far away.
+  const starry = (s, sc) => (BOARD.has(s.k) ? Math.max(0, Math.min(1, 1.45 - ((s.w || 120) * sc) / 44)) : 1);
   const state = (s) => {
     const l = loops.get(s.id);
     return !l ? 'idea' : l.open ? 'burn' : 'done';
@@ -195,10 +204,10 @@ export function makeSky(api) {
     const now = Date.now(),
       out = new Map();
     for (const g of sky().g) {
-      if (!members(g.id).length) continue;
+      if (!everything(g.id).length) continue;
       const q = skySpot(g.sk ?? 0),
         v = api.eye.dir(q.az, q.al),
-        m = middle(g.id),
+        m = middle(g.id, true),
         size = Math.max(44, q.big * api.eye.uniforms.f);
       out.set(g.id, {
         x: v ? v[0] : -9 * W,
@@ -382,8 +391,7 @@ export function makeSky(api) {
     if (v.f != null) walk(star(v.f), W / 2 - v.x * v.s, mid - v.y * v.s, v.s / INNER, 1, 1);
     else {
       for (const g of sky().g)
-        if (k > 0 || ride.get(g.id).a > 0.02)
-          for (const s of k > 0 ? everything(g.id) : members(g.id)) walk(s, ...spotOf(s, g), 0);
+        if (k > 0 || ride.get(g.id).a > 0.02) for (const s of everything(g.id)) walk(s, ...spotOf(s, g), 0);
       for (const s of sky().s) if (s.p == null && s.g == null) walk(s, ...spotOf(s, null), 0);
     }
     const pos = new Map(nodes.map((n) => [n.s.id, n]));
@@ -392,6 +400,8 @@ export function makeSky(api) {
       const p = pos.get(a.id),
         q = pos.get(b.id);
       if (!p || !q) return;
+      w *= Math.min(starry(a, p.sc), starry(b, q.sc));
+      if (w < 0.02) return;
       const lit = state(a) !== 'idea' && state(b) !== 'idea';
       c.globalAlpha = fade * Math.min(p.a, q.a) * (mine ? 0.7 : lit ? 0.6 : 0.3) * w;
       c.strokeStyle = rgb(lit ? (state(a) === 'done' && state(b) === 'done' ? GOLD : TH.flame[2]) : ink);
@@ -438,27 +448,36 @@ export function makeSky(api) {
       c.fill();
     };
     if (k > 0.3) tidy(k, ink);
-    for (const g of sky().g) for (const l of lines(members(g.id))) line(...l);
+    for (const g of sky().g) {
+      const mine = members(g.id),
+        whole = everything(g.id);
+      for (const l of lines(mine)) line(...l);
+      // Notes and shapes join in as you zoom out and they turn into stars.
+      if (whole.length > mine.length)
+        for (const l of lines(whole)) if (BOARD.has(l[0].k) || BOARD.has(l[1].k)) line(...l);
+    }
     for (const n of nodes) {
       const ks = kids(n.s.id);
       if (ks.length && n.sc * 120 > 30) {
-        for (const q of ks) if (!BOARD.has(q.k)) line(n.s, q, false, 0.55);
+        for (const q of ks) line(n.s, q, false, 0.55);
         for (const [a, b, m] of lines(ks)) if (m && !flow(a, b)) line(a, b, true);
       }
       // Connections that reach across constellations.
       for (const id of n.s.links || []) {
         const b = star(id);
         if (!b) continue;
-        if (flow(n.s, b)) arrow(n.s, b);
-        else if (b.g !== n.s.g || b.p !== n.s.p) line(n.s, b, true, 0.6);
+        if (flow(n.s, b)) {
+          if (starry(n.s, n.sc) * starry(b, pos.get(b.id)?.sc ?? 0) < 0.5) arrow(n.s, b);
+        } else if (b.g !== n.s.g || b.p !== n.s.p) line(n.s, b, true, 0.6);
       }
     }
     // Then stars.
     c.globalCompositeOperation = TH.light ? 'source-over' : 'lighter';
     for (const n of nodes) {
-      if (BOARD.has(n.s.k) || n.x < -60 || n.x > W + 60 || n.y < -60 || n.y > H + 60) continue;
+      const far = starry(n.s, n.sc);
+      if (far < 0.02 || n.x < -60 || n.x > W + 60 || n.y < -60 || n.y > H + 60) continue;
       const st = state(n.s),
-        col = st === 'burn' ? TH.flame[2] : st === 'done' ? GOLD : ink,
+        col = st === 'burn' ? TH.flame[2] : st === 'done' ? GOLD : BOARD.has(n.s.k) ? TINT[n.s.c || 0] : ink,
         warm = Math.min(
           1,
           kids(n.s.id).length * 0.14 + (n.s.note ? 0.15 : 0) + glow(n.s.seen, Date.now()) * 0.3,
@@ -466,10 +485,10 @@ export function makeSky(api) {
         grow = Math.min(2.1, 0.62 + Math.sqrt(n.sc) * 0.85),
         tw = still ? 1 : 0.9 + 0.1 * Math.sin(T * (st === 'burn' ? 4.2 : 1.1) + n.s.id),
         r = (5.5 + warm * 5 + (st !== 'idea' ? 3 : 0)) * grow * Math.pow(0.82, Math.min(3, n.depth)) * tw;
-      c.globalAlpha = fade * n.a * (0.72 + 0.28 * warm);
+      c.globalAlpha = fade * far * n.a * (0.72 + 0.28 * warm);
       c.drawImage(sprite(col), n.x - r * 2, n.y - r * 2, r * 4, r * 4);
       // A crisp point in the glow keeps it a star and not a smudge.
-      c.globalAlpha = fade * n.a;
+      c.globalAlpha = fade * far * n.a;
       c.fillStyle = rgb(st === 'idea' ? ink : st === 'done' ? GOLD : TH.flame[3]);
       c.beginPath();
       c.arc(n.x, n.y, Math.max(0.9, r * 0.24), 0, 6.283);
@@ -586,7 +605,7 @@ export function makeSky(api) {
         { note: 'Sticky note: ', text: 'Text: ', table: 'Table: ', shape: 'Shape: ' }[s.k] + (s.n || 'empty'),
       );
     }
-    x.b.style.opacity = lab;
+    x.b.style.opacity = lab * (1 - starry(s, n.sc));
     x.b.style.zIndex = drag?.s === s.id ? 5 : 0;
     x.b.classList.toggle('pick', sel?.s === s.id || joining === s.id);
     x.b.style.transform = `translate(${n.x.toFixed(1)}px,${n.y.toFixed(1)}px) scale(${n.sc.toFixed(4)}) translate(-50%,-50%)`;
@@ -738,6 +757,88 @@ export function makeSky(api) {
     }
     return t;
   }
+  // The tool in hand, and what to call with it: kind, then where on screen.
+  let tool = null,
+    onPlace = () => {},
+    onEdit = () => {},
+    last = { at: 0, x: 0, y: 0 };
+  function setTool(t) {
+    tool = tool === t ? null : t;
+    joining = null;
+    pick(null);
+    box.classList.toggle('place', !!tool);
+    for (const b of document.querySelectorAll('#tools [data-t]'))
+      b.setAttribute('aria-pressed', b.dataset.t === tool);
+  }
+  // Slides the board so a spot near the keyboard comes up into view. Returns where it ends up.
+  function clearOf(y) {
+    const best = H * 0.34;
+    if (y <= H * 0.42) return y;
+    const dest = { ...cam, y: cam.y + (y - best) / cam.s };
+    if (api.still()) Object.assign(cam, dest);
+    else to = { ...D.flight(cam, dest), time: 0.25, p: 0 };
+    again();
+    return best;
+  }
+  // And back again once the writing is done.
+  function slideBack(v) {
+    if (api.still()) Object.assign(cam, v);
+    else to = { ...D.flight(cam, v), time: 0.3, p: 0 };
+    again();
+  }
+  // Puts something exactly where you tapped. In open sky, it starts a constellation.
+  function drawAt(o, x, y, view2 = cam) {
+    const s = fresh({ ...o, fix: 1 });
+    api.change('', () => {
+      const put = (v) => [(x - W / 2) / v.s + v.x, (y - midY()) / v.s + v.y];
+      if (at?.s) {
+        const p = star(at.s);
+        [s.x, s.y] = put(D.within(view2, p.id));
+        s.p = p.id;
+        s.g = p.g;
+      } else {
+        const [wx, wy] = put(D.within(view2, null));
+        let g = at?.g ? group(at.g) : null,
+          d = 1;
+        if (!g)
+          for (const q of sky().g) {
+            const m = middle(q.id, true),
+              r = Math.hypot(q.x + m.x - wx, q.y + m.y - wy) / (m.r + 60);
+            if (r < d) [d, g] = [r, q];
+          }
+        if (!g) {
+          g = {
+            id: api.nid(),
+            n: nameFor([s]) || 'New board',
+            x: wx,
+            y: wy,
+            at: Date.now(),
+            seen: Date.now(),
+            auto: 1,
+          };
+          sky().g.push(g);
+        }
+        s.g = g.id;
+        s.x = wx - g.x;
+        s.y = wy - g.y;
+      }
+      s.x = Math.round(s.x);
+      s.y = Math.round(s.y);
+      sky().s.push(s);
+      if (s.p != null) touch(star(s.p));
+      else {
+        const g = group(s.g),
+          own = sky().s.filter((q) => q.g === g.id && q.p == null && !BOARD.has(q.k));
+        g.seen = Date.now();
+        if (g.auto && own.length > 1 && own.length < 4) g.n = nameFor(own);
+      }
+    });
+    $('toast').hidden = true;
+    sync();
+    api.learn('canvas');
+    again();
+    return s;
+  }
   let arriving = 0;
   function wheelIn(x, y) {
     open(nearby(x, y));
@@ -776,6 +877,7 @@ export function makeSky(api) {
   }
   function close() {
     if (!on) return;
+    if (tool) setTool(tool);
     on = false;
     at = sel = joining = null;
     to = null;
@@ -786,6 +888,7 @@ export function makeSky(api) {
     again();
   }
   function back() {
+    if (tool) return setTool(tool);
     if (joining) {
       joining = null;
       return ui();
@@ -810,7 +913,7 @@ export function makeSky(api) {
             .filter(Boolean)
             .join('. ')
         : g
-          ? about(g.id)
+          ? about(g.id) + (api.S().tips?.canvas ? '' : '. Double-tap to add a star')
           : sky().g.length + (sky().g.length === 1 ? ' constellation' : ' constellations');
     $('skbar').hidden = !on || !sel || !!joining;
     $('sknav').hidden = !on || (!!sel && !joining);
@@ -979,9 +1082,9 @@ export function makeSky(api) {
       const p = press;
       press = null;
       if (!p || p.done) return;
-      const [, y] = where(ev);
+      const [x, y] = where(ev);
       if (drag) return drop(n === 'pointerup' ? y : null);
-      if (!p.moved && n === 'pointerup') tap(p.t);
+      if (!p.moved && n === 'pointerup') tap(p.t, x, y, ev.timeStamp);
     });
   // Keyboards and screen readers click without pointers.
   box.addEventListener('click', (ev) => {
@@ -1048,7 +1151,7 @@ export function makeSky(api) {
     at = best;
     ui();
   }
-  function tap(t) {
+  function tap(t, x, y, now = performance.now()) {
     if (!on) {
       if (named === t?.g) return open(t);
       named = t ? t.g : null;
@@ -1064,6 +1167,17 @@ export function makeSky(api) {
       joining = null;
       if (t?.s && t.s !== a) connect(star(a), star(t.s));
       return ui();
+    }
+    const twice = x != null && now - last.at < 500 && Math.hypot(x - last.x, y - last.y) < 26;
+    last = { at: twice ? 0 : now, x, y };
+    if (x != null && !t && (tool || twice)) {
+      pick(null);
+      return onPlace(tool || 'star', x, y);
+    }
+    // Twice on a star goes into it. Twice on a note opens it.
+    if (twice && t) {
+      if (t.s && BOARD.has(star(t.s).k)) return (pick(t), onEdit(t.s));
+      return fly(t);
     }
     const same = sel && t && sel.s === t.s && sel.g === t.g;
     pick(same ? null : t);
@@ -1460,6 +1574,17 @@ export function makeSky(api) {
         ...(lines2 && { lines: lines2 }),
       });
       return id;
+    },
+    setTool,
+    clearOf,
+    slideBack,
+    drawAt,
+    wire(f) {
+      onPlace = f.place;
+      onEdit = f.edit;
+    },
+    get view() {
+      return { ...cam };
     },
     connectFrom(id) {
       joining = id;
