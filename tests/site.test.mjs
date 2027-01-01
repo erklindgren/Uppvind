@@ -76,7 +76,7 @@ test('voice writes down what was said', async () => {
 test('ideas with no words in common can still find each other', async () => {
   await page.keyboard.press('Escape');
   for (const t of ['Pitch a tent in the forest', 'Go camping with friends']) {
-    await page.click('#ide');
+    await page.keyboard.press('i');
     await page.fill('#itx', t);
     await page.click('#fIdea .go');
     await page.waitForTimeout(4000);

@@ -39,7 +39,9 @@ test('a full turn comes back around, and looking up drops the horizon', () => {
   const b = cam.carry(100, 600);
   a.forEach((v, i) => near(v, b[i], 1e-6));
   cam.aim(0, LOOK_UP);
-  assert.ok(cam.horizon > 400);
+  assert.ok(cam.horizon > 4000);
+  const up = cam.dir(0, Math.PI / 2);
+  assert.ok(up && up[1] > 150 && up[1] < 260, 'the top of the sky is in view');
   cam.aim(0, 0.6);
   assert.ok(cam.horizon < 0);
 });

@@ -2,6 +2,7 @@ import { getMedia, putMedia, read, tidyMedia, write } from './store.js';
 import { makeSky } from './sky.js';
 import { wireIdeas } from './ideas.js';
 import { SCENES } from './scenery.js';
+import { sortEntry } from './sort.js';
 import { LOOK_DOWN, LOOK_UP, makeCamera } from './camera.js';
 import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
 import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
@@ -531,7 +532,8 @@ float gl=exp(-abs(y)*22.)*exp(-pow((s.x-mx)/r.x*2.2,2.));
 /* Where this pixel lands on the ground. o: camera x, z, height. a: sin and cos of turn, then tilt. */
 float yv=(s.y-h0)/f,fw=a.w-yv*a.z,dn=max(1e-4,a.z+yv*a.w),k=o.z/dn,rt=(s.x-r.x*.5)/f*k;fw*=k;
 vec2 G=vec2(o.x+rt*a.y+fw*a.x,o.y+fw*a.y-rt*a.x);float far=length(G-o.xy);
-if(y<0.){c=mix(cL,cT,clamp(-y*5.5,0.,1.));float N=floor(6.28319*f*42./r.y),cw=6.28319*f/N;vec2 g=vec2((s.x-r.x*.5)/cw+pan*N/6.28319,mix((s.y-hz)/cw,(s.y-h0)/cw+o.w*N/6.28319,step(1e-5,abs(o.w))));vec2 i=floor(g);i.x=mod(i.x,N);float q=h(i+3.);vec2 p=fract(g)-.5;c+=step(.93,q)*smoothstep(.13,.0,length(p))*(.35+.3*sin(t*.5+q*90.))*mix(1.,-.6,lt);}
+if(y<0.){vec3 dr=normalize(vec3((s.x-r.x*.5)/f,a.z+yv*a.w,a.w-yv*a.z));float al=asin(clamp(-dr.y,-1.,1.)),az=atan(dr.x,dr.z)+pan;c=mix(cL,cT,clamp(al*5.5*f/r.y,0.,1.));
+float cw=r.y/42./f,row=floor(al/cw),N=max(1.,floor(6.28319*cos((row+.5)*cw)/cw));vec2 g=vec2(az*N/6.28319,al/cw),i=vec2(mod(floor(g.x),N),row);float q=h(i+3.);vec2 p=fract(g)-.5;c+=step(.93,q)*smoothstep(.13,.0,length(p))*(.35+.3*sin(t*.5+q*90.))*mix(1.,-.6,lt);}
 else if(lk>1.5){float w=gr(vec2(G.x*2.,G.y*2.+t*1.1));c=cG+mix(cN*.55,(cN-1.)*.5,lt)*w*exp(-far*.07)+cN*.05*exp(-y*9.)*(1.-lt);}
 else{float w=fb(vec2(G.x*r.y/r.x*1.1,G.y*2.+t*mix(2.4,1.3,min(1.,lk))));w=mix(w,.5,smoothstep(3.,24.,far));c=mix(cG,cS,min(1.,w*w*1.7))*mix(.55+.6*smoothstep(0.,.5,y),1.,lt);}
 c=mix(c+cW*gl*mix(.6,.4,step(.5,lk))*E,mix(c,cW,min(1.,gl*.45*E)),lt);gl_FragColor=vec4(c,1.);}`;
@@ -1637,6 +1639,9 @@ function strip() {
     'aria-label',
     'Repeating loops' + (a.length ? ', ' + k + ' of ' + a.length + ' done today' : ''),
   );
+  $('repn').textContent = a.length
+    ? 'Repeating loops, ' + k + ' of ' + a.length + ' done'
+    : 'Repeating loops';
   $('rring').style.setProperty('--p', a.length ? (k / a.length) * 100 + '%' : '0%');
   $('en').hidden = $('up').hidden = !!focus;
   $('up').setAttribute('aria-pressed', up);
@@ -2301,7 +2306,7 @@ function tip() {
     $('htxt').textContent = {
       hold: 'Press and hold a single loop to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
-      sky: 'Those are your ideas. Pinch one open to go in, or double-tap the sky to add one.',
+      sky: 'Those are your ideas. Pinch one open to go in, or double-tap open sky to start one.',
       look: 'Drag sideways to look around. Drag the sky to look up or down.',
       rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
@@ -2363,7 +2368,7 @@ function twiceAbove(e) {
     return;
   const again = e.timeStamp - lastTap.t < 500 && Math.hypot(x - lastTap.x, y - lastTap.y) < 26;
   lastTap = { t: again ? 0 : e.timeStamp, x, y };
-  if (again) ideas.write('star', x, y);
+  if (again) ideas.write(sky.kindAt(x, y), x, y);
 }
 let squeeze = 0,
   squeezed = 0,
@@ -2635,7 +2640,7 @@ addEventListener('keydown', (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (sky.on) {
     if (e.key === 'Escape') sky.back();
-    else if (e.key.toLowerCase() === 'i') $('ide').onclick();
+    else if (e.key.toLowerCase() === 'i') ideas.ask();
     else return;
     e.preventDefault();
     return;
@@ -2644,7 +2649,8 @@ addEventListener('keydown', (e) => {
     o = id && find(id)?.o,
     f = {
       n: () => $('add').onclick(),
-      i: () => $('ide').onclick(),
+      i: () => ideas.ask(),
+      r: () => $('rep').onclick(),
       s: () => openSky(),
       m: () => calSheet(day()),
       '/': () => $('blist').onclick(),
@@ -3332,6 +3338,7 @@ $('rundo').onclick = () => {
 $('rback').onclick = repSheet;
 $('radd').onclick = () => edit();
 $('rep').onclick = () => {
+  if ($('dCal').open) $('dCal').close();
   $('rmsg').hidden = true;
   repSheet();
 };
@@ -3363,18 +3370,49 @@ $('bin').onclick = () => {
   dl.close();
   openAdd(sel);
 };
-let dueOn = null;
+let dueOn = null,
+  picked = null; // what you said it is, when the guess was wrong
 function drafted() {
   const a = draft || parse($('txt').value);
   if (dueOn != null) for (const o of a) if (o.due == null && !o.rep) o.due = dueOn;
+  if (picked === 'rep') for (const o of a) ((o.rep ||= ALL), (o.due = null));
+  if (picked === 'loop') for (const o of a) delete o.rep;
   return a;
 }
+// What this entry is: what you picked, or the best guess from how it's written.
+const kindOf = (a) => (addTo ? 'loop' : picked || sortEntry($('txt').value, a) || 'loop');
+function kindUI(a) {
+  const k = kindOf(a),
+    empty = !$('txt').value.trim() && !picked;
+  $('kind').hidden = !!addTo;
+  for (const b of $('kind').children) b.setAttribute('aria-pressed', !empty && b.dataset.k === k);
+  $('kwhy').textContent = addTo
+    ? ''
+    : empty
+      ? "Write anything. I'll work out what it is."
+      : {
+          idea: 'Goes in your sky. No dates, no pull on the river.',
+          loop: 'Goes in the river until you close it.',
+          rep: 'Comes back fresh each time.',
+        }[k];
+  $('addgo').textContent = empty
+    ? 'Add it'
+    : { idea: 'Save the idea', loop: 'Add the loop', rep: 'Add it, repeating' }[k];
+  $('idea').hidden = k !== 'idea' || empty;
+  return k;
+}
+for (const b of $('kind').children)
+  b.onclick = () => {
+    picked = b.dataset.k;
+    preview();
+    $('txt').focus();
+  };
 function openAdd(id) {
   dueOn = null;
   addTo = id;
   const f = id && find(id);
-  $('where').textContent = f ? 'Goes inside ' + f.o.n.toLowerCase() : 'Goes into Today';
-  $('idea').hidden = !!f;
+  $('where').textContent = f ? 'Goes inside ' + f.o.n.toLowerCase() : 'An idea, a task, a habit';
+  picked = null;
   $('txt').value = '';
   draft = null;
   preview();
@@ -3454,7 +3492,8 @@ function parse(t) {
 }
 let draft = null;
 function preview() {
-  const a = drafted();
+  const a = drafted(),
+    what = kindUI(a);
   const ul = document.createElement('ul');
   walk(a, (o, p, l) => {
     const li = document.createElement('li');
@@ -3473,7 +3512,7 @@ function preview() {
     ul.append(li);
   });
   const plain = a.length === 1 && !a[0].rep && a[0].due == null && !a[0].c.length;
-  $('pv').replaceChildren(...(a.length && !plain ? [ul] : []));
+  $('pv').replaceChildren(...(a.length && !plain && what !== 'idea' ? [ul] : []));
   const t = $('txt').value;
   $('try').replaceChildren(
     ...[
@@ -3481,7 +3520,7 @@ function preview() {
       ['every other day', ' every other day', !addTo && !a.some((o) => o.due != null || o.rep)],
       ['smaller loops inside', ': first step, next step', !/:/.test(t)],
     ]
-      .filter((x) => x[2] && t.trim() && !t.includes('\n'))
+      .filter((x) => x[2] && what !== 'idea' && t.trim() && !t.includes('\n'))
       .map(([label, add]) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -3510,6 +3549,7 @@ function commit() {
     return;
   }
   $('dAdd').close();
+  if (kindOf(a) === 'idea') return ideas.jot($('txt').value);
   change(
     a.every((o) => o.rep)
       ? 'Added. It comes back fresh each time.'

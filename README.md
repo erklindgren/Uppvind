@@ -12,6 +12,8 @@ Drag sideways to circle the river, or drag the sky to look up or from overhead. 
 
 Above the river is a sky for ideas you haven't committed to. Related ones gather into constellations by tag, shared words or meaning. Each constellation keeps its own place, so you can learn where things are. Pinch one open and it becomes a whiteboard. Double-tap to add a star right there, or pick a tool and tap. Zoom back out and everything you added is part of the constellation. Keep going in: each star has a board of its own, and can hold more stars, photos, scans, sketches, videos, links, sticky notes, tables and flowcharts, with no limit to how deep you go. Now and then a shooting star, a satellite or an aurora passes over. Drag a star, or a whole constellation, down to the river to make it a loop. It burns while the loop is open and turns gold when you close it.
 
+One **+** adds everything. Write whatever's on your mind and it works out whether that's an idea, a loop or something that repeats. One tap changes its mind.
+
 ## Choose how it looks
 
 **Settings > Look** has three rivers: **Water**, **Fire** and **Wireframe**, which borrows from early computer graphics. Each remembers its own colors. You can also pick the horizon, hold everything still, or skip the picture and use a plain list.
@@ -89,6 +91,7 @@ You can save a full backup, a spreadsheet, a checklist or a calendar of due date
 | `js/app.js`                                                | The river, the loops and every screen            |
 | `js/energy.js`                                             | How loops and check-ins set the river's strength |
 | `js/camera.js`                                             | Looking around, and where constellations sit     |
+| `js/sort.js`                                               | Tells an idea, a loop and a repeat apart         |
 | `js/depth.js`                                              | Zooming into ideas without a limit               |
 | `js/theme.js`                                              | Turns three colors into a full, readable theme   |
 | `js/formats.js`                                            | Import and export                                |

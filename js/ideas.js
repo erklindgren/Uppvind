@@ -162,7 +162,7 @@ export function wireIdeas(api, sky) {
     $('iph').textContent = pending?.k === 'photo' ? 'Change photo' : 'Photo';
     $('isk').textContent = pending?.k === 'sketch' ? 'Edit sketch' : 'Sketch';
   }
-  $('ide').onclick = () => capture(sky.on && sky.at ? (sky.at.s ? { p: sky.at.s } : { g: sky.at.g }) : null);
+  const ask = () => capture(sky.on && sky.at ? (sky.at.s ? { p: sky.at.s } : { g: sky.at.g }) : null);
   $('igr').onchange = () => {
     $('ign').hidden = $('igr').value !== 'new';
     if (!$('ign').hidden) $('ignt').focus();
@@ -767,7 +767,13 @@ export function wireIdeas(api, sky) {
   };
 
   /* ---------- writing straight onto the board ---------- */
-  const SAY = { star: 'Name this star', note: 'Write a note', text: 'Write here', shape: 'What goes in it?' };
+  const SAY = {
+    con: 'Name this constellation',
+    star: 'Name this star',
+    note: 'Write a note',
+    text: 'Write here',
+    shape: 'What goes in it?',
+  };
   let spot = null;
   function write(kind, x, y) {
     done();
@@ -782,7 +788,7 @@ export function wireIdeas(api, sky) {
     q.hidden = false;
     const w = q.offsetWidth,
       left = Math.max(10, Math.min($('stage').clientWidth - w - 10, x - w / 2));
-    q.style.transform = `translate(${left}px,${y2 + (kind === 'star' ? 14 : -20)}px)`;
+    q.style.transform = `translate(${left}px,${y2 + (kind === 'star' || kind === 'con' ? 14 : -20)}px)`;
     $('qin').value = '';
     $('qin').placeholder = SAY[kind];
     $('qin').setAttribute('aria-label', SAY[kind]);
@@ -797,6 +803,7 @@ export function wireIdeas(api, sky) {
     $('quick').hidden = true;
     if (s.slid) sky.slideBack(s.v);
     if (!keep || !t) return;
+    if (s.kind === 'con') return sky.found(t.replace(/\s*\n\s*/g, ' ').slice(0, 60), s.x, s.y, s.v);
     if (s.kind === 'star') {
       const i = readIdea(t.replace(/\s*\n\s*/g, ' '));
       const o = i && { ...i, k: i.u ? 'link' : 'idea' };
@@ -830,7 +837,7 @@ export function wireIdeas(api, sky) {
   let since = 0;
   $('stage').addEventListener(
     'mousedown',
-    (ev) => spot && performance.now() - since < 700 && !ev.target.closest('#quick') && ev.preventDefault(),
+    (ev) => spot && performance.now() - since < 700 && ev.target.id !== 'qin' && ev.preventDefault(),
   );
   $('stage').addEventListener('click', () => spot && $('qin').focus({ preventScroll: true }));
   $('qin').onblur = () => done();
@@ -844,9 +851,10 @@ export function wireIdeas(api, sky) {
 
   /* ---------- the board's own buttons ---------- */
   $('skback').onclick = sky.back;
+  $('skn').onclick = () => sky.pickHere();
   $('skadd').onclick = () => {
     $('dAddb').close();
-    $('ide').onclick();
+    ask();
   };
   $('skgrp').onclick = () => {
     $('dAddb').close();
@@ -875,13 +883,17 @@ export function wireIdeas(api, sky) {
     const g = sky.group(sky.sel?.g);
     $('dGr').close();
     if (!g) return;
-    const a = [...sky.members(g.id)];
-    api.change('Let go of ' + g.n + ' and everything in it.', () => a.forEach((s) => sky.remove(s)));
+    api.change('Let go of ' + g.n + ' and everything in it.', () => sky.dissolve(g.id));
     sky.fly(null);
   };
   $('sbin').onclick = () => capture(sky.sel.s ? { p: sky.sel.s } : { g: sky.sel.g });
   $('sbjoin').onclick = () => sky.connectFrom(sky.sel.s);
   $('sbriv').onclick = () => sky.toRiver(sky.sel);
   $('sbx').onclick = () => sky.pick(null);
-  return { capture, details, write };
+  // Saves what was typed under +, one idea to a line.
+  const jot = (text) => {
+    const list = text.split('\n').map(readIdea).filter(Boolean);
+    if (list.length) sky.add(list, null);
+  };
+  return { capture, details, write, ask, jot };
 }

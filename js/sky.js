@@ -48,6 +48,7 @@ export function makeSky(api) {
     groups = new Map(),
     loops = new Map(),
     gloops = new Map(),
+    hollow = new Map(),
     nodes = [];
   const sky = () => api.S().sky;
   const star = (id) => byId.get(id);
@@ -133,6 +134,7 @@ export function makeSky(api) {
   }
   function about(gid) {
     const t = tallyOf(gid);
+    if (!everything(gid).length) return 'No stars yet';
     return [
       t.n + (t.n === 1 ? ' idea' : ' ideas'),
       t.burn ? t.burn + ' in the river' : '',
@@ -166,9 +168,12 @@ export function makeSky(api) {
   const room = () => Math.min(W - 40, H * 0.56);
   function view(t) {
     if (!t) {
-      const pts = sky()
-        .s.filter((s) => s.p == null)
-        .map(world);
+      const pts = [
+        ...sky()
+          .s.filter((s) => s.p == null)
+          .map(world),
+        ...sky().g.filter((g) => !everything(g.id).length),
+      ];
       if (!pts.length) return { f: null, x: 0, y: 0, s: 1 };
       const xs = pts.map((p) => p.x),
         ys = pts.map((p) => p.y),
@@ -209,7 +214,6 @@ export function makeSky(api) {
     const now = Date.now(),
       out = new Map();
     for (const g of sky().g) {
-      if (!everything(g.id).length) continue;
       const q = g.spot || skySpot(g.sk ?? 0),
         v = api.eye.dir(q.az, q.al),
         m = middle(g.id, true),
@@ -476,6 +480,28 @@ export function makeSky(api) {
         } else if (b.g !== n.s.g || b.p !== n.s.p) line(n.s, b, true, 0.6);
       }
     }
+    // A constellation waiting for its first star: a faint ring of sky.
+    hollow.clear();
+    for (const g of sky().g) {
+      if (everything(g.id).length || v.f != null) continue;
+      const r = ride.get(g.id),
+        x = lerp(r.x, (g.x - v.x) * v.s + W / 2, k),
+        y = lerp(r.y, (g.y - v.y) * v.s + mid, k),
+        R = Math.max(13, lerp(r.size * 0.3, 90 * v.s, k)),
+        a = fade * lerp(r.a, 1, k);
+      hollow.set(g.id, { x, y, R });
+      if (a < 0.02 || x < -R || x > W + R) continue;
+      c.globalAlpha = a * 0.22;
+      c.drawImage(sprite(ink), x - R * 1.5, y - R * 1.5, R * 3, R * 3);
+      c.globalAlpha = a * (0.5 + (still ? 0 : 0.12 * Math.sin(T * 1.1)));
+      c.strokeStyle = rgb(ink);
+      c.lineWidth = 1.2;
+      c.setLineDash([2, 6]);
+      c.beginPath();
+      c.arc(x, y, R, 0, 6.283);
+      c.stroke();
+      c.setLineDash([]);
+    }
     // Then stars.
     c.globalCompositeOperation = TH.light ? 'source-over' : 'lighter';
     for (const n of nodes) {
@@ -636,6 +662,7 @@ export function makeSky(api) {
         x.b.style.opacity = fade * (1 - k * 2);
         x.b.firstChild.textContent = g.n;
         x.b.classList.toggle('on', named === g.id);
+        x.b.classList.toggle('bare', !everything(g.id).length);
         x.b.setAttribute('aria-label', 'Constellation ' + g.n + ', ' + about(g.id));
       }
     } else {
@@ -697,16 +724,20 @@ export function makeSky(api) {
         const a = everything(g.id)
           .map((s) => pos.get(s.id))
           .filter(Boolean);
-        if (!a.length || a[0].sc > 2.4) continue;
+        if (at?.g === g.id && sel?.g !== g.id) continue;
+        const bare = !everything(g.id).length && hollow.get(g.id);
+        if (!bare && (!a.length || a[0].sc > 2.4)) continue;
         const x = item('g' + g.id, () => {
             const b = el('button', 'gn');
             b.dataset.g = g.id;
             return b;
           }),
-          cx = (Math.min(...a.map((n) => n.x)) + Math.max(...a.map((n) => n.x))) / 2,
-          cy =
-            Math.min(...a.map((n) => n.y - (BOARD.has(n.s.k) ? (n.s.h / 2) * n.sc : n.s.m ? 50 * n.sc : 8))) -
-            26;
+          cx = bare ? bare.x : (Math.min(...a.map((n) => n.x)) + Math.max(...a.map((n) => n.x))) / 2,
+          cy = bare
+            ? bare.y - bare.R - 22
+            : Math.min(
+                ...a.map((n) => n.y - (BOARD.has(n.s.k) ? (n.s.h / 2) * n.sc : n.s.m ? 50 * n.sc : 8)),
+              ) - 26;
         x.b.textContent = g.n;
         x.b.style.opacity = lab;
         x.b.classList.toggle('pick', sel?.g === g.id);
@@ -811,27 +842,16 @@ export function makeSky(api) {
               r = Math.hypot(q.x + m.x - wx, q.y + m.y - wy) / (m.r + 60);
             if (r < d) [d, g] = [r, q];
           }
-        if (!g) {
-          g = {
-            id: api.nid(),
-            n: nameFor([s]) || 'New board',
-            x: wx,
-            y: wy,
-            at: Date.now(),
-            seen: Date.now(),
-            auto: 1,
-          };
-          sky().g.push(g);
-        }
-        s.g = g.id;
-        s.x = wx - g.x;
-        s.y = wy - g.y;
+        // In open sky it stays loose until it finds a constellation.
+        s.g = g ? g.id : null;
+        s.x = wx - (g ? g.x : 0);
+        s.y = wy - (g ? g.y : 0);
       }
       s.x = Math.round(s.x);
       s.y = Math.round(s.y);
       sky().s.push(s);
       if (s.p != null) touch(star(s.p));
-      else {
+      else if (s.g != null) {
         const g = group(s.g),
           own = sky().s.filter((q) => q.g === g.id && q.p == null && !BOARD.has(q.k));
         g.seen = Date.now();
@@ -844,37 +864,68 @@ export function makeSky(api) {
     again();
     return s;
   }
-  // The same from the ride: a new idea right where you tapped the sky. Close to a
-  // constellation it joins it. Anywhere else it starts one, and that's its place.
-  function addAbove(o, x, y) {
-    const t = nearby(x, y),
-      s = fresh({ ...o, fix: 1 });
-    api.change(t ? 'Added to ' + group(t.g).n + '.' : 'A new star in your sky.', () => {
-      if (t) {
-        const r = ride.get(t.g),
-          g = group(t.g);
-        s.g = g.id;
-        s.x = Math.round((x - r.x) / r.s + r.mx);
-        s.y = Math.round((y - r.y) / r.s + r.my);
-        g.seen = Date.now();
-        sky().s.push(s);
-        const own = sky().s.filter((q) => q.g === g.id && q.p == null && !BOARD.has(q.k));
-        if (g.auto && own.length < 4) g.n = nameFor(own);
+  // What a double tap makes here: a star if it's in or beside a constellation,
+  // otherwise a constellation.
+  function kindAt(x, y) {
+    if (!on) return nearby(x, y) ? 'star' : 'con';
+    if (at) return 'star';
+    const o = wide(),
+      wx = (x - W / 2) / o.s + o.x,
+      wy = (y - midY()) / o.s + o.y;
+    return sky().g.some((g) => {
+      const m = middle(g.id, true);
+      return Math.hypot(g.x + m.x - wx, g.y + m.y - wy) < m.r + 60;
+    })
+      ? 'star'
+      : 'con';
+  }
+  // Starts a constellation where you tapped, with a name and no stars yet.
+  function found(name, x, y, v) {
+    const g = { id: api.nid(), n: name, at: Date.now(), seen: Date.now(), own: 1 };
+    api.change(on ? '' : name + ' is in your sky. Pinch it open to add stars.', () => {
+      if (on) {
+        const o = D.within(v, null);
+        g.x = Math.round((x - W / 2) / o.s + o.x);
+        g.y = Math.round((y - midY()) / o.s + o.y);
       } else {
-        const g = { id: api.nid(), n: nameFor([s]), at: Date.now(), seen: Date.now(), auto: 1 },
-          q = api.eye.from(x, y);
-        q.az = Math.atan2(Math.sin(q.az), Math.cos(q.az));
-        g.spot = { ...q, al: Math.max(0.06, q.al), big: 0.145 };
-        s.g = g.id;
-        s.x = s.y = 0;
-        [g.x, g.y] = patch(taken(), [s]);
-        sky().g.push(g);
-        sky().s.push(s);
+        const q = api.eye.from(x, y);
+        g.spot = { az: Math.atan2(Math.sin(q.az), Math.cos(q.az)), al: Math.max(0.06, q.al), big: 0.145 };
+        [g.x, g.y] = patch(taken(), []);
       }
+      sky().g.push(g);
     });
     sync();
     api.learn('canvas');
+    if (on) {
+      $('toast').hidden = true;
+      fly({ g: g.id });
+    }
     again();
+  }
+  // A star added from the ride, to the constellation you tapped beside.
+  function addAbove(o, x, y) {
+    const t = nearby(x, y);
+    if (!t) return add([o], null);
+    const s = fresh({ ...o, fix: 1 });
+    api.change('Added to ' + group(t.g).n + '.', () => {
+      const r = ride.get(t.g),
+        g = group(t.g);
+      s.g = g.id;
+      s.x = Math.round((x - r.x) / r.s + r.mx);
+      s.y = Math.round((y - r.y) / r.s + r.my);
+      g.seen = Date.now();
+      sky().s.push(s);
+      const own = sky().s.filter((q) => q.g === g.id && q.p == null && !BOARD.has(q.k));
+      if (g.auto && own.length < 4) g.n = nameFor(own);
+    });
+    sync();
+    again();
+  }
+  // Lets a whole constellation go.
+  function dissolve(id) {
+    for (const s of [...everything(id)]) remove(s);
+    sky().g = sky().g.filter((g) => g.id !== id);
+    ride.delete(id);
   }
   let arriving = 0;
   function wheelIn(x, y) {
@@ -939,6 +990,7 @@ export function makeSky(api) {
     const s = at?.s && star(at.s),
       g = at?.g && group(at.g);
     $('skh').hidden = !on;
+    $('skn').disabled = !g;
     $('skn').textContent = s ? s.n : g ? g.n : 'Your sky';
     $('sksub').textContent = joining
       ? 'Tap the star to connect it to.'
@@ -1209,7 +1261,7 @@ export function makeSky(api) {
     last = { at: twice ? 0 : now, x, y };
     if (x != null && !t && (tool || twice)) {
       pick(null);
-      return onPlace(tool || 'star', x, y);
+      return onPlace(tool || kindAt(x, y), x, y);
     }
     // Twice on a star goes into it. Twice on a note opens it.
     if (twice && t) {
@@ -1226,6 +1278,21 @@ export function makeSky(api) {
     $('drop').hidden = true;
     if (g.ride) {
       if (y != null && river(y)) toRiver({ g: g.ride }, g);
+      else if (y != null && Math.hypot(g.dx, g.dy) > 14) {
+        // Let go in the sky, it stays where you put it.
+        const r = ride.get(g.ride),
+          q = api.eye.from(r.x + g.dx, r.y + g.dy);
+        api.change('Moved ' + group(g.ride).n + '.', () => {
+          const x = group(g.ride);
+          x.spot = {
+            az: Math.atan2(Math.sin(q.az), Math.cos(q.az)),
+            al: Math.max(0.06, q.al),
+            big: (x.spot || skySpot(x.sk ?? 0)).big,
+          };
+          delete x.sk;
+        });
+        sync();
+      }
       return again();
     }
     if (y == null || river(y)) {
@@ -1284,7 +1351,7 @@ export function makeSky(api) {
     } else api.save();
   }
   const clear = (gid) => {
-    if (gid == null || sky().s.some((s) => s.g === gid && s.p == null)) return;
+    if (gid == null || group(gid)?.own || sky().s.some((s) => s.g === gid && s.p == null)) return;
     sky().g = sky().g.filter((g) => g.id !== gid);
     ride.delete(gid);
   };
@@ -1617,6 +1684,10 @@ export function makeSky(api) {
     slideBack,
     drawAt,
     addAbove,
+    kindAt,
+    found,
+    dissolve,
+    pickHere: () => at?.g && pick(sel?.g === at.g ? null : { g: at.g }),
     wire(f) {
       onPlace = f.place;
       onEdit = f.edit;

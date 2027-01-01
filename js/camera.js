@@ -4,7 +4,7 @@
 // carried through here: screen point -> place on the ground -> the turned view.
 // Turned to nothing, it gives back exactly what it was given.
 //   turn: radians to the right.  tilt: radians higher (+) or lower (-) than usual.
-export const LOOK_UP = -1.25;
+export const LOOK_UP = -1.52; // straight up, and a little beyond at the top of the screen
 export const LOOK_DOWN = 1.12;
 
 export function makeCamera() {
@@ -49,8 +49,8 @@ export function makeCamera() {
     },
     aim(a, b) {
       turn = a;
-      // Never under the ground, never past straight down.
-      tilt = Math.max(0.03 - e0, Math.min(1.5 - e0, b));
+      // From straight up to straight down.
+      tilt = Math.max(LOOK_UP, Math.min(1.5 - e0, b));
       set();
     },
     get turned() {

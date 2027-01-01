@@ -148,7 +148,8 @@ export function place(star, sky, vec) {
     top = 0.42;
   for (const g of sky.g) {
     const own = roots.filter((o) => o.g === g.id);
-    if (!own.length) continue;
+    // One started by hand can be empty. Its name alone can draw the first star in.
+    if (!own.length && !g.own) continue;
     const s = fit(star, own, { name: g.auto ? '' : g.n, all: roots, vec });
     if (s > top) [top, best] = [s, { g: g.id }];
   }

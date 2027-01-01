@@ -32,6 +32,22 @@
           <p id="sub">Sample loops</p>
         </div>
         <div id="hb">
+          <button class="pill ic" id="blist" aria-label="Find" title="Find">
+            <svg
+              viewBox="0 0 24 24"
+              width="24"
+              height="24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="10.5" cy="10.5" r="6" />
+              <path d="M15 15l5.500 5.500" />
+            </svg>
+          </button>
           <button class="pill ic" id="up" aria-pressed="false" aria-label="Rise up">
             <svg
               viewBox="0 0 24 24"
@@ -90,7 +106,7 @@
       <div id="skh" hidden>
         <button class="pill" id="skback">Back</button>
         <div>
-          <h2 id="skn">Your sky</h2>
+          <h2><button id="skn">Your sky</button></h2>
           <p id="sksub" aria-live="polite"></p>
         </div>
         <button class="pill" id="skall">Jump to</button>
@@ -216,61 +232,24 @@
       </div>
       <div id="sort" hidden></div>
       <div id="none" hidden>
-        <p>Your river is running full. Add a loop to begin.</p>
+        <p>Your river is running full. Tap + to begin.</p>
         <div class="row"><button id="nimp">Bring tasks in</button><button id="nsmp">Try samples</button></div>
       </div>
       <div id="hint" hidden><span id="htxt" role="status"></span><button id="hok">Got it</button></div>
       <div id="toast" hidden><span id="tmsg" aria-live="polite"></span><button id="undo">Undo</button></div>
       <nav>
-        <button class="pill nic" id="blist" aria-label="Find" title="Find">
+        <button id="add" aria-label="Add something" title="Add something">
           <svg
             viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="10.5" cy="10.5" r="6" />
-            <path d="M15 15l5.500 5.500" />
-          </svg></button
-        ><button class="pill nic" id="ide" aria-label="Add an idea" title="Add an idea">
-          <svg
-            viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path
-              d="M7.98 9.27L10.06 12.83L14.16 12.42L11.42 15.50L13.07 19.27L9.30 17.62L6.22 20.36L6.63 16.26L3.07 14.18L7.10 13.30z"
-            />
-            <path d="M14.3 9.700l6.700-6.700M11.800 6.700l3.700-3.700M17.300 12.200l3.700-3.700" />
-          </svg></button
-        ><button id="add">Add a loop</button
-        ><button class="pill nic" id="rep" title="Repeating loops">
-          <i class="ring" id="rring"></i>
-          <svg
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
+            width="30"
+            height="30"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
             stroke-linecap="round"
-            stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path
-              d="M5 11a7 7 0 0 1 12-4l2 2M19 4.500V9h-4.500M19 13a7 7 0 0 1-12 4l-2-2M5 19.500V15h4.500"
-            />
+            <path d="M12 4.500v15M4.500 12h15" />
           </svg>
         </button>
       </nav>
@@ -282,13 +261,66 @@
           ><span id="where">Goes into Today</span
           ><textarea id="txt" placeholder="Plan the party by Friday: send invites, order a cake"></textarea>
         </label>
+        <div id="kind" role="group" aria-label="What is it?">
+          <button type="button" data-k="idea">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M7.98 9.27L10.06 12.83L14.16 12.42L11.42 15.50L13.07 19.27L9.30 17.62L6.22 20.36L6.63 16.26L3.07 14.18L7.10 13.30z"
+              />
+              <path d="M14.3 9.700l6.700-6.700M11.800 6.700l3.700-3.700M17.300 12.200l3.700-3.700" /></svg
+            >Idea</button
+          ><button type="button" data-k="loop">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 12a1.600 1.600 0 0 1 1.700 1.700c0 1.700-1.500 2.900-3.300 2.900-2.400 0-4.200-2-4.200-4.500 0-3.400 2.700-5.900 6-5.900 4.200 0 7.300 3.200 7.300 7.300 0 2.900-1.300 5.300-3.300 7"
+              /></svg
+            >Loop</button
+          ><button type="button" data-k="rep">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M5 11a7 7 0 0 1 12-4l2 2M19 4.500V9h-4.500M19 13a7 7 0 0 1-12 4l-2-2M5 19.500V15h4.500"
+              /></svg
+            >Repeating
+          </button>
+        </div>
+        <p id="kwhy" aria-live="polite"></p>
         <div class="row" id="try"></div>
         <div id="pv" aria-live="polite"></div>
-        <button class="go" type="submit">Add it</button>
+        <button class="go" type="submit" id="addgo">Add it</button>
         <div class="row"><button type="button" id="mic" hidden>Speak</button></div>
         <p id="fmic" class="first" hidden>Speak downloads 48 MB the first time, then works offline.</p>
         <div class="row">
-          <button type="button" id="idea">Save as an idea</button><button type="button" data-x>Cancel</button>
+          <button type="button" id="idea">Add a photo or sketch</button
+          ><button type="button" data-x>Cancel</button>
         </div>
       </form>
     </dialog>
@@ -644,15 +676,16 @@
           <div>
             <dt>The sky</dt>
             <dd>
-              Ideas, before they ask anything of you. Double-tap the sky to add one right there. Related ones
-              gather into constellations. Pinch one open to zoom in, and keep going: you never have to tap. Or
-              tap it for its name, or hold it to fly there. With a mouse, scroll over it. Once inside, it's a
-              whiteboard: double-tap anywhere to add a star, or pick a tool and tap. Double-tap a star to go
-              into its own board. Zoom out and everything you added becomes part of the constellation. Every
-              star can hold more stars, notes, photos, sketches and links, with no last level. Each
-              constellation keeps its place, so you can learn where things are. Turn or look up to find more.
-              Drag a star or a whole constellation down to the river to make it a loop. Its star burns while
-              the loop is open and turns gold when you close it.
+              Ideas, before they ask anything of you. Double-tap open sky to start a constellation there.
+              Related ones gather into constellations. Pinch one open to zoom in, and keep going: you never
+              have to tap. Drag one across the sky to give it a new place. Or tap it for its name, or hold it
+              to fly there. With a mouse, scroll over it. Once inside, it's a whiteboard: double-tap anywhere
+              to add a star, or pick a tool and tap. Double-tap a star to go into its own board. Zoom out and
+              everything you added becomes part of the constellation. Every star can hold more stars, notes,
+              photos, sketches and links, with no last level. Each constellation keeps its place, so you can
+              learn where things are. Turn or look up to find more. Drag a star or a whole constellation down
+              to the river to make it a loop. Its star burns while the loop is open and turns gold when you
+              close it.
             </dd>
           </div>
           <div>
@@ -663,10 +696,18 @@
             </dd>
           </div>
           <div>
+            <dt>The + button</dt>
+            <dd>
+              Write anything. It works out whether that's an idea, a loop or something that repeats, and one
+              tap changes its mind. Dates, "every Tuesday" and "first this, then that" lists all work.
+            </dd>
+          </div>
+          <div>
             <dt>Calendar</dt>
             <dd>
-              Small dots are loops due that day. The bar under a date fills with the hours already booked on
-              your own calendar, once you import it.
+              What repeats is at the top, with how much you've done today. Small dots are loops due that day.
+              The bar under a date fills with the hours already booked on your own calendar, once you import
+              it.
             </dd>
           </div>
           <div>
@@ -676,9 +717,10 @@
           <div>
             <dt>Keyboard</dt>
             <dd>
-              N adds a loop, I adds an idea, S opens the sky, / finds anything, L opens the list, M the month
-              and T returns to today. With a loop selected, C closes it and P parks it. The up and down arrows
-              travel the river. Left and right turn you, and Shift with up or down tilts the view.
+              N adds anything, I adds an idea, R shows what repeats, S opens the sky, / finds anything, L
+              opens the list, M the month and T returns to today. With a loop selected, C closes it and P
+              parks it. The up and down arrows travel the river. Left and right turn you, and Shift with up or
+              down tilts the view.
             </dd>
           </div>
         </dl>
@@ -874,6 +916,7 @@
           <button id="calb4" aria-label="Month before">&#8249;</button
           ><button id="calaf" aria-label="Month after">&#8250;</button>
         </div>
+        <button id="rep"><i class="ring" id="rring"></i><span id="repn">Repeating loops</span></button>
         <div id="calw" aria-hidden="true"></div>
         <div id="calg"></div>
         <h3 id="h1d">Today</h3>

@@ -296,21 +296,72 @@ nav {
   z-index: 3;
 }
 #add {
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
   flex: none;
-  min-height: 56px;
-  padding: 0 20px;
-  border-radius: 28px;
+  width: 66px;
+  height: 66px;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--b2) 75%, var(--ink));
+  border-radius: 50%;
+  background: color-mix(in srgb, color-mix(in srgb, var(--bg) 52%, var(--b1)) 74%, #0000);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  color: var(--ink);
+  box-shadow: 0 4px 22px color-mix(in srgb, var(--b2) 32%, #0000);
+}
+#add:active {
+  transform: scale(0.94);
+}
+#kind {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+}
+#kind[hidden] {
+  display: none;
+}
+#kind button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 6px;
   border: 0;
+  border-radius: 22px;
+  background: none;
+}
+#kind button[aria-pressed='true'] {
   background: var(--ink);
   color: var(--bg);
-  font-weight: 700;
-  font-size: 19px;
+}
+#kwhy {
+  margin: 0;
+  color: var(--dim);
+  font-size: 15px;
+}
+#kwhy:empty {
+  display: none;
 }
 #rep {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--card);
+  text-align: left;
+}
+/* A constellation with no stars yet shows its name. */
+.cn.bare span {
+  opacity: 1;
 }
 .ring {
   flex: none;
@@ -1281,6 +1332,16 @@ button:disabled {
   font-size: 21px;
   line-height: 1.15;
 }
+#skn {
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
 #skh p {
   color: var(--dim);
   font-size: 15px;
@@ -1403,22 +1464,6 @@ button:disabled {
   min-height: 48px;
   padding: 0;
   position: relative;
-}
-#rep .ring {
-  width: 38px;
-  height: 38px;
-  grid-area: 1 / 1;
-  background:
-    radial-gradient(var(--sheet) 60%, #0000 63%), conic-gradient(var(--hot) var(--p, 0%), var(--line) 0);
-}
-#rep .ring,
-#rep svg {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-}
-#rep svg {
-  z-index: 1;
 }
 .from {
   min-height: 44px;
@@ -1738,4 +1783,28 @@ select {
   border-radius: 8px 8px 10px 10px;
   background: linear-gradient(90deg, var(--b1), var(--b2) 22%, var(--hot) 50%, var(--b2) 78%, var(--b1));
   transition: width 0.5s;
+}
+
+@media (max-width: 520px) {
+  #hb {
+    gap: 5px;
+  }
+  #hb .ic {
+    width: 43px;
+    min-height: 43px;
+  }
+  #stage:not(.up) #ttl {
+    min-height: 43px;
+    display: grid;
+    align-items: center;
+  }
+  /* One line under the buttons, as wide as the screen. */
+  #sub {
+    display: block;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 6px;
+  }
 }
