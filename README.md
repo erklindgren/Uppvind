@@ -6,21 +6,43 @@ Every unfinished task is a loop of fire that forks off the river and feeds on it
 
 **[Try the live demo](https://erklindgren.github.io/Uppvind/)**. It opens with sample loops to play with. Choose **Start fresh** when you want it for real.
 
-Free to use, with no account and no server. Your loops stay in a private database in your own browser.
+## Get it on your device
 
-## Run it
+There is no account and no server. Pick whichever suits you:
 
-It is plain HTML, CSS and JavaScript with no build step.
+| How                 | What you do                                                                                                                                                                                                              | Voice and search by meaning |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| **Install it**      | Open [the app](https://erklindgren.github.io/Uppvind/). On iPhone or iPad: Share, then **Add to Home Screen**. On Android or in Chrome or Edge: **Install** in the menu. In Safari on a Mac: File, then **Add to Dock**. | Yes                         |
+| **One file**        | [Download uppvind.html](https://erklindgren.github.io/Uppvind/downloads/uppvind.html) to a computer and double-click it.                                                                                                 | No                          |
+| **Run it yourself** | [Download uppvind.zip](https://erklindgren.github.io/Uppvind/downloads/uppvind.zip), unzip it, and run `node serve.mjs` in the folder. Then open <http://localhost:4747>. Needs [Node.js](https://nodejs.org).           | Yes                         |
 
-```sh
-npx serve .
-```
+An installed copy opens without a connection. Voice and search by meaning work offline too, once you've used each one while connected.
 
-To host your own copy on GitHub Pages: fork it, then choose **Settings > Pages > Source > GitHub Actions**. Every push to `main` runs the tests and publishes the site.
+### Your loops live in one place
+
+They stay in the browser, at the address, where you made them. That means:
+
+- **Nobody can recover them for you.** Use **Settings > Full backup** now and then. The app reminds you every two weeks.
+- **Each copy is separate.** The website, a Home Screen app, the one-file version and another computer don't share loops. Save a backup in one and import it in the other.
+- **Clearing the browser's site data deletes them.** Browsers can also clear sites you haven't opened for a while. Installing makes that less likely.
+
+### What keeps it private
+
+- The app, AI engine and models all come from one address. Nothing loads from anyone else.
+- The page tells the browser to block connections to any other server, so a bug or a bad contribution can't quietly send your loops to one. The one-file version can't make any connection at all.
+- Whoever hosts a copy can see that you visited, as with any website. They can't see your loops.
+
+## Host your own copy
+
+**On GitHub Pages:** fork this, then choose **Settings > Pages > Source > GitHub Actions**. Every push to `main` runs the tests, gathers the models and publishes.
+
+**Anywhere else:** unzip `uppvind.zip` onto any web host. It's all plain files. Use HTTPS, which browsers require for the microphone and for working offline.
+
+Choose the address carefully. Loops belong to the address, so if you move the site, people need to export from the old one first.
 
 ## Private AI, on your device
 
-Two small open models power voice and search. They run in the browser with [Transformers.js](https://github.com/huggingface/transformers.js). Your words and audio never leave your device. Each model downloads once from Hugging Face, the first time you use it.
+Two small open models power voice and search. They run in the browser with [Transformers.js](https://github.com/huggingface/transformers.js). Your words and audio never leave your device. Each model loads from the app's own address the first time you use it, then stays on your device.
 
 | For               | Model                                                                                | License    |
 | ----------------- | ------------------------------------------------------------------------------------ | ---------- |
@@ -44,7 +66,12 @@ You can save a full backup, a spreadsheet, a checklist or a calendar of due date
 | `js/formats.js`               | Import and export                              |
 | `js/store.js`                 | The private database                           |
 | `js/ai.js`, `js/ai-worker.js` | Voice and search by meaning                    |
+| `js/device.js`                | Installing, and backup reminders               |
 | `sw.js`                       | Lets the app open offline                      |
+| `serve.mjs`                   | Runs it on your own computer                   |
+| `scripts/build.mjs`           | Builds the site and the downloads              |
+
+The app is plain HTML, CSS and JavaScript. To work on it, run `npm start` in this folder and open <http://localhost:4747>. Voice and search by meaning need the models, so for those run `npm run build` and then `node _site/serve.mjs`.
 
 Run the tests with `npm test`.
 

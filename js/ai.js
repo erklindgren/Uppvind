@@ -1,5 +1,5 @@
-// Everything here runs on the visitor's device. Models download once, the first
-// time someone uses voice or search by meaning, and the browser caches them.
+// Everything here runs on the visitor's device. The models come from the same
+// place as the app, the first time someone uses voice or search by meaning.
 let worker;
 let nextId = 1;
 const waiting = new Map();

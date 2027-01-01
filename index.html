@@ -8,7 +8,13 @@
       content="Uppvind is a prototype task and project tracker drawn as a first-person ride over a river of flame. Each open task is a curl of fire that forks off the main current and drains it until you close it; big loops open up to show smaller loops inside. Repeating tasks live in a popup with schedules such as every day, certain days or every other day. A daily energy check sets how strong the river runs, and focus sessions time one loop. Rising up shows every open loop from above and every closed one behind you, gathering into the river as you travel back to today. Settings change the colors and import or export tasks. People add, close, park and search loops, and skip ahead a day to see overdue ones burn blue. Also: open loops app, to-do list, visual task manager."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
     <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Uppvind" />
     <link rel="icon" href="icon.svg" />
     <meta name="theme-color" content="#0d0710" />
     <link rel="stylesheet" href="css/app.css" />
@@ -193,13 +199,23 @@
           ><button id="xm">Checklist</button><button id="xi">Calendar</button>
         </div>
         <p id="xmsg" aria-live="polite"></p>
+        <h3>On this device</h3>
+        <p id="insp"></p>
+        <div class="row"><button id="inst" hidden>Install Uppvind</button></div>
+        <p id="dl" hidden>
+          Or <a href="downloads/uppvind.html" download>download it as one file</a> for your computer. Open it
+          in a browser, with nothing to install. It leaves out voice and search by meaning.
+        </p>
         <h3>Open source</h3>
         <p>
           Uppvind is free software under the AGPL.
           <a href="https://github.com/erklindgren/Uppvind">Get the source code</a>
         </p>
         <h3>Your data</h3>
-        <p>Kept in a private database in this browser. <span id="sy"></span></p>
+        <p>
+          Kept in a private database in this browser. There is no account and no server, so nobody else can
+          see your loops, and nobody can recover them for you. <span id="sy"></span>
+        </p>
         <div class="row">
           <button id="about">How this works</button><button id="mot" aria-pressed="false">Hold still</button
           ><button id="skip">Skip a day, to test</button><button id="smp">Reset to samples</button

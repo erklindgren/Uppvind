@@ -2,6 +2,7 @@ import { read, write } from './store.js';
 import { THEMES, DEFAULT, derive } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
 import { canRecord, record, searchByMeaning } from './ai.js';
+import { backedUp, backupState, installUI, oneFile, shareFile, startOffline } from './device.js';
 
 const $ = (i) => document.getElementById(i),
   KEY = 'uppvind',
@@ -2143,7 +2144,9 @@ function list() {
     p.textContent = q
       ? $('ask').hidden
         ? 'Nothing matches.'
-        : 'No exact match. Try asking instead.'
+        : $('ask').hidden
+          ? 'No match.'
+          : 'No exact match. Try Search by meaning.'
       : 'No loops yet.';
     box.append(p);
   }
@@ -2467,8 +2470,16 @@ $('dEnd').addEventListener('close', () => {
 /* ---------- on-device helpers: voice, search by meaning, backup ---------- */
 const say = (t) => ($('sy').textContent = t);
 function localBits() {
-  say('Nothing is sent anywhere. Take a full backup now and then.');
-  navigator.storage?.persist?.().catch(() => {});
+  startOffline();
+  installUI($);
+  backupState().then((b) => {
+    say(b.text);
+    if (b.due && !S.smp && S.t.length) {
+      b.asked();
+      setTimeout(() => toast('Time for a backup. Settings, then Full backup.'), 2500);
+    }
+  });
+  if (oneFile) return;
   const go = $('ask'),
     ans = $('ans'),
     mic = $('mic');
@@ -2737,7 +2748,8 @@ $('impt').oninput = () => {
   const t = $('impt').value;
   t.trim() ? found(t, '') : $('impr').replaceChildren();
 };
-let saver = async (name, text, type) => {
+const saver = async (name, text, type) => {
+  if (await shareFile(name, text, type)) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name;
@@ -2749,13 +2761,16 @@ async function out(name, text, type) {
     await saver(name, text, type);
     $('xmsg').textContent = 'Saved as ' + name + '.';
   } catch (e) {
-    $('xmsg').textContent =
-      e?.code === 'declined' || e?.code === 'user_declined'
-        ? 'Not saved.'
-        : "This browser wouldn't save the file.";
+    $('xmsg').textContent = e?.name === 'AbortError' ? 'Not saved.' : "This browser wouldn't save the file.";
+    return false;
   }
+  return true;
 }
-$('xj').onclick = () => out('uppvind-backup.json', JSON.stringify(S, null, 1), 'application/json');
+$('xj').onclick = async () => {
+  if (!(await out('uppvind-backup.json', JSON.stringify(S, null, 1), 'application/json'))) return;
+  await backedUp();
+  say((await backupState()).text);
+};
 $('xc').onclick = () => out('uppvind-loops.csv', '\ufeff' + toCsv(S.t, repText), 'text/csv');
 $('xm').onclick = () => out('uppvind-loops.md', toMarkdown(S.t), 'text/markdown');
 $('xi').onclick = () => out('uppvind-due-dates.ics', toIcs(S.t), 'text/calendar');
@@ -2824,5 +2839,3 @@ if (gl) {
 localBits();
 if (!S.about) about();
 else if (!S.ses && !mood()) checkIn(true);
-if ('serviceWorker' in navigator && location.protocol === 'https:')
-  navigator.serviceWorker.register('sw.js').catch(() => {});

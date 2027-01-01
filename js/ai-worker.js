@@ -1,4 +1,14 @@
-import { pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0';
+// scripts/build.mjs puts the engine in vendor/ and the models in models/, so
+// this never asks another company's server for anything.
+import { env, pipeline } from '../vendor/transformers.min.js';
+
+const here = (path) => new URL('../' + path, import.meta.url).href;
+env.allowRemoteModels = false;
+env.allowLocalModels = true;
+env.localModelPath = here('models/');
+env.useBrowserCache = false; // sw.js already keeps these files
+env.useWasmCache = false;
+env.backends.onnx.wasm.wasmPaths = { mjs: here('vendor/ort.mjs'), wasm: here('vendor/ort.wasm') };
 
 // Small enough for phones: iOS Safari closes a tab that uses too much memory.
 const MODELS = {
@@ -17,7 +27,7 @@ function load(type, say) {
       files[p.file] = [p.loaded, p.total];
       const all = Object.values(files);
       const pct = Math.round((all.reduce((s, f) => s + f[0], 0) / all.reduce((s, f) => s + f[1], 0)) * 100);
-      say(`Getting the ${label} model, just this once: ${pct}%`);
+      say(`Getting the ${label} model ready: ${pct}%`);
     },
   }).catch((e) => {
     delete loaded[type];
