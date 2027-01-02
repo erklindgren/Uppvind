@@ -255,7 +255,8 @@
         <span id="htxt" role="status"></span><button id="hno" hidden>Keep still</button
         ><button id="hok">Got it</button>
       </div>
-      <div id="toast" hidden><span id="tmsg" aria-live="polite"></span><button id="undo">Undo</button></div>
+      <div id="toast" hidden><span id="tmsg"></span><button id="undo">Undo</button></div>
+      <p id="live" class="sr" role="status"></p>
       <nav>
         <button id="add" aria-label="Add something" title="Add something (N)">
           <svg
@@ -471,6 +472,12 @@
             here.
           </p>
           <div class="row"><button id="mot" aria-pressed="false">Hold still</button></div>
+          <h3>Sound</h3>
+          <p>Soft water and a wooden chime when something closes. It's off until you choose.</p>
+          <div class="row" id="snc"></div>
+          <h3>Keep a picture</h3>
+          <p>Your river and sky as they look right now, with no words on them.</p>
+          <div class="row"><button id="pic">Save a picture</button></div>
           <h3>Prefer a list?</h3>
           <p>See your loops as a plain list, grouped by what each one needs.</p>
           <div class="row"><button id="slist" aria-pressed="false">Start in the list</button></div>
@@ -642,6 +649,7 @@
         <div class="three" id="moods"></div>
         <p id="enp"></p>
         <div id="enb"></div>
+        <div class="row" id="lbr"><button id="lb">Look back on today</button></div>
         <form class="inl" id="far">
           <input
             id="na"
@@ -651,6 +659,19 @@
           /><button>Add</button>
         </form>
         <div class="row"><button data-x id="enx">Not now</button></div>
+      </div>
+    </dialog>
+    <dialog id="dDay" aria-labelledby="h1y">
+      <div class="in">
+        <h2 id="h1y" tabindex="-1">Looking back on today</h2>
+        <p id="dysum"></p>
+        <ul id="dyl"></ul>
+        <label for="dyn" id="dynl"
+          ><span></span><textarea id="dyn" placeholder="Last thing done, next thing to do"></textarea>
+        </label>
+        <div id="dyp"></div>
+        <button class="go" id="dygo">Drift back through it</button>
+        <div class="row"><button id="dypic">Save a picture</button><button data-x>Done</button></div>
       </div>
     </dialog>
     <dialog id="dHow" aria-labelledby="h1w">
@@ -705,6 +726,10 @@
             <div>
               <dt><kbd>M</kbd></dt>
               <dd>The month</dd>
+            </div>
+            <div>
+              <dt><kbd>E</kbd></dt>
+              <dd>Look back on today</dd>
             </div>
             <div>
               <dt><kbd>R</kbd></dt>

@@ -2,6 +2,7 @@ import { getMedia, putMedia, read, tidyMedia, write } from './store.js';
 import { makeSky } from './sky.js';
 import { wireIdeas } from './ideas.js';
 import { SCENES } from './scenery.js';
+import { flowing, play, setSound } from './sound.js';
 import { sortWhy } from './sort.js';
 import { LOOK_DOWN, LOOK_UP, makeCamera } from './camera.js';
 import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
@@ -476,6 +477,7 @@ let still = lessMotion.matches,
   hz = 110,
   T = 0,
   surge = 0,
+  sharp = 1,
   fl = 1;
 const cam = { x: 0, y: 0, s: 1 },
   A = new Map(),
@@ -1039,7 +1041,7 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = 0) {
   }
   ribbon(pts, 0, o, b, seed);
   if (px > 9) {
-    const m = (S.look === 'fire' ? 2 : 0) + Math.round(o * 4);
+    const m = S.look === 'fire' ? 2 + Math.round(o * 4) : o > 0.02 ? 2 + Math.round(o * 5) : 0;
     for (let j = 0; j < m; j++) {
       const a = th + g * (0.5 + (j * 3.6) / m) * k,
         // The longer a loop waits, the faster and farther its flames lick.
@@ -1049,7 +1051,12 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = 0) {
         sa = Math.sin(a),
         tx = -sa * g,
         ty = ca * g,
-        ln = R * (0.85 + 0.16 * Math.sin(j * 2.7 + seed) + o * 0.22 + (0.1 + 0.3 * o) * lap),
+        ln =
+          R *
+          (0.85 +
+            0.16 * Math.sin(j * 2.7 + seed) +
+            o * (S.look === 'fire' ? 0.22 : 0.5) +
+            (0.1 + 0.3 * o) * lap),
         tc = turned(nb / N + ((1 - nb / N) * (0.5 + (j * 3.6) / m) * k) / tot, o),
         q = [];
       const a0 = [C[0] + ca * R, C[1] + sa * R],
@@ -1264,6 +1271,30 @@ function standAll() {
   };
   go(top5(), null);
 }
+// Rings spreading over the water from where a loop was.
+const rings = [];
+function paintRings(d) {
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const q = rings[i];
+    q.l += d / q.long;
+    if (q.l >= 1) {
+      rings.splice(i, 1);
+      continue;
+    }
+    if (q.l <= 0) continue;
+    const e = 1 - Math.pow(1 - q.l, 2.2),
+      r = q.R * (0.7 + 3.4 * e),
+      w = q.R * 0.13 * (1 - q.l),
+      pts = [];
+    for (let j = 0; j <= 72; j++) {
+      const n = (j / 72) * Math.PI * 2;
+      pts.push([q.x + Math.cos(n) * r, q.y + Math.sin(n) * r, w, j * 0.16, 0, 1]);
+    }
+    pj = q.t ? q.t.at : null;
+    ribbon(pts, 0, 0, 1.25 * (1 - q.l) * (1 - q.l), q.x % 7);
+    pj = null;
+  }
+}
 // A loop closed inside a bigger one rides that one's current inward and goes down the middle.
 function swallow(a, d) {
   const p = a.into,
@@ -1322,8 +1353,10 @@ function paintTree(o, l) {
   )
     return;
   const h = a.hold || 0,
+    // Until the first one is closed, the nearest that can be breathes, asking to be held.
+    ask = !still && !h && o.id === inviting ? 0.5 + 0.5 * Math.sin(T * 2.1) : 0,
     // Brighter for a moment when it has just swallowed a loop inside it.
-    lit = (a.b || 1) * (1 + 0.7 * (a.gulp || 0));
+    lit = (a.b || 1) * (1 + 0.7 * (a.gulp || 0) + 0.75 * ask * ask);
   pj = a.t ? a.t.at : null;
   const full = a.full ?? 0,
     R = a.R * (1 - h * 0.45),
@@ -1348,10 +1381,16 @@ function paintTree(o, l) {
 }
 // Coasting settles on a loop, or back at today.
 const nearest = (x) => [0, ...places()].reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+let passed = 0,
+  drift = null; // where a look back through today is heading
 function travel(d) {
   if (up || focus) return;
   const mx = lastPlace();
-  if (!drag) {
+  if (drag || toNow) drift = null;
+  if (drift != null) {
+    adv = still ? drift : adv + Math.sign(drift - adv) * Math.min(Math.abs(drift - adv), d * 0.55);
+    if (Math.abs(adv - drift) < 0.01) drift = null;
+  } else if (!drag) {
     adv += av * d;
     av *= Math.exp(-d * 4);
     if (Math.abs(av) < 0.6) {
@@ -1361,6 +1400,16 @@ function travel(d) {
     }
   }
   adv = Math.max(PB, Math.min(mx, adv));
+  // A small click for each loop or day that goes by under your finger.
+  const spot =
+    adv < -0.5 ? -1 - PD.filter((p) => p.i > adv).length : places().filter((x) => x < adv + 0.5).length;
+  if (spot !== passed) {
+    if (drag || Math.abs(av) > 0.6) {
+      navigator.vibrate?.(5);
+      play('tick');
+    }
+    passed = spot;
+  }
   whereRide();
   if (ahead() !== seenTo) {
     seenTo = ahead();
@@ -1491,6 +1540,7 @@ function burnFrame(d) {
     }
   }
   pj = null;
+  paintRings(d);
   for (const [id, a] of A) if (a.die && a.k <= 0) A.delete(id);
   if (!up && !focus && vw < 0.3)
     for (const p of PR) {
@@ -1791,6 +1841,8 @@ function render() {
     $('loops').append(b);
     if (String(o.id) === now) b.focus({ preventScroll: true });
   });
+  // When the loop you were on is gone, move to the next one instead of losing your place.
+  if (now && document.activeElement === document.body) $('loops').firstChild?.focus({ preventScroll: true });
   $('ttl').textContent = f ? f.o.n : S.off ? fmt(day()) : 'Today';
   $('back').hidden = !f;
   $('back').textContent = 'Back';
@@ -1820,6 +1872,11 @@ function render() {
   whereRide();
   if (still && gl) frame(0.016);
 }
+// After a hold closes a loop, the next one slides in under the finger. Lifting off
+// mustn't count as a tap on that one.
+let spent = false;
+for (const n of ['pointerup', 'pointercancel'])
+  addEventListener(n, () => spent && setTimeout(() => (spent = false), 400), true);
 function hold(b, o) {
   let t0 = 0,
     raf = 0,
@@ -1842,7 +1899,7 @@ function hold(b, o) {
         a = A.get(o.id);
       if (a) a.hold = Math.max(0, Math.min(1, k * 1.25 - 0.25));
       if (k >= 1) {
-        fired = true;
+        fired = spent = true;
         learn('hold');
         navigator.vibrate?.(18);
         end();
@@ -1856,7 +1913,7 @@ function hold(b, o) {
   for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, end);
   b.addEventListener('contextmenu', (e) => e.preventDefault());
   b.addEventListener('click', () => {
-    if (fired) return;
+    if (fired || spent) return;
     if (leaf) open(o);
     else {
       focus = o.id;
@@ -1892,6 +1949,7 @@ function burst(o, w) {
     }
     return;
   }
+  if (w) for (const k of [0, -0.16, -0.34]) rings.push({ x: a.x, y: a.y, R: a.R, t: a.t, l: k, long: 1.7 });
   for (let i = 0; i < 14 + w * 10 && sparks.length < 220; i++) {
     const n = Math.random() * 6.28,
       v = a.R * (0.8 + Math.random());
@@ -1915,17 +1973,40 @@ function change(msg, fn) {
   render();
   toast(msg, true);
 }
-let tt;
 let act = null;
+// Lets a popup go by itself, but not while someone is on it.
+function leave(el, ms, then) {
+  clearTimeout(el.t1);
+  clearTimeout(el.t2);
+  el.classList.remove('fade');
+  el.t1 = setTimeout(() => {
+    if (el.matches(':hover, :focus-within') && matchMedia('(hover: hover)').matches)
+      return leave(el, 2000, then);
+    if (el.contains(document.activeElement) && document.activeElement.matches(':focus-visible'))
+      return leave(el, 2000, then);
+    el.classList.add('fade');
+    el.t2 = setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove('fade');
+      then?.();
+    }, 900);
+  }, ms);
+}
+// For screen readers. It's always on the page, because one that appears with its
+// words already in it often isn't read out.
+function tell(m) {
+  $('live').textContent = '';
+  setTimeout(() => ($('live').textContent = m), 60);
+}
 // u: true offers Undo. Or pass [label, function] for another action.
 function toast(m, u) {
   act = Array.isArray(u) ? u[1] : null;
   $('tmsg').textContent = m;
+  tell(m);
   $('undo').hidden = !u;
   $('undo').textContent = act ? u[0] : 'Undo';
   $('toast').hidden = false;
-  clearTimeout(tt);
-  tt = setTimeout(() => ($('toast').hidden = true), u ? 6000 : 4500);
+  leave($('toast'), u ? 6000 : 3500);
 }
 function close(o) {
   const w = 1 + o.c.length * 0.7,
@@ -1934,9 +2015,10 @@ function close(o) {
   burst(o, w);
   // Only a loop on the river itself sends its current straight back to it.
   if (!f.p) {
-    surge = Math.min(0.7, surge + 0.14 + 0.09 * w);
+    surge = Math.min(0.95, surge + 0.34 + 0.1 * w);
     if (!still) wave = 3.2;
-  }
+    play('close', w);
+  } else play('swallow');
   const rest = f.p ? kids(f.p).length - 1 : 0;
   const lit =
     (o.star && S.sky.s.some((x) => x.id === o.star)) || (o.con && S.sky.g.some((x) => x.id === o.con));
@@ -2456,9 +2538,28 @@ function tip() {
   // Something set down with no date has nothing to bring it back, so ask now and then.
   stale = !held && ok && !up ? waiting() : null;
   if (stale) tipNow = 'parked';
-  $('hno').hidden = !held && !stale;
-  $('hno').textContent = held ? 'Keep still' : 'Not yet';
-  $('hok').textContent = held ? 'Let it flow' : stale ? 'Look' : 'Got it';
+  const eve = !tipNow && ok && !up && new Date().getHours() >= 18 && S.eve !== day() && closedOn()[day()];
+  if (eve) tipNow = 'eve';
+  $('hno').hidden = !held && !stale && !eve;
+  $('hno').textContent = held ? 'Keep still' : stale ? 'Not yet' : 'Not tonight';
+  $('hok').textContent = held ? 'Let it flow' : stale ? 'Look' : eve ? 'Look back' : 'Got it';
+  inviting = tipNow === 'hold' ? top5().find((o) => !kids(o).length)?.id : null;
+  // Each one shows once a visit, then fades. It comes back next time until it's learned.
+  if (tipNow && dozed.has(tipNow)) tipNow = null;
+  if (tipNow !== tipWas) {
+    tipWas = tipNow;
+    $('hint').classList.remove('fade');
+    if (tipNow) {
+      const k = tipNow;
+      leave($('hint'), $('hno').hidden ? 8000 : 14000, () => {
+        dozed.add(k);
+        tipNow = tipWas = null;
+      });
+    } else {
+      clearTimeout($('hint').t1);
+      clearTimeout($('hint').t2);
+    }
+  }
   $('hint').hidden = !tipNow;
   if (tipNow)
     $('htxt').textContent = {
@@ -2467,13 +2568,17 @@ function tip() {
       drag: "Drag down to see what's ahead, or up for what you've closed.",
       sky: 'Those are your ideas. Pinch one open to go in, or double-tap open sky to start one.',
       adopt: 'Ready to take an idea on? Drag its star down to the river.',
+      eve: 'You closed ' + (eve ? eve.length : 0) + ' today. Want to look back before you stop?',
       parked: stale && 'Still waiting on ' + (stale.when || 'this') + '? ' + stale.n + ' is parked.',
       look: 'Drag sideways to look around. Drag the sky to look up or down.',
       rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
     }[tipNow];
 }
-let stale = null;
+const dozed = new Set();
+let tipWas = null;
+let stale = null,
+  inviting = null;
 // The one parked longest without a date, once it has sat for three weeks.
 function waiting() {
   const d = day();
@@ -2493,8 +2598,20 @@ const asked = () => {
   return o;
 };
 $('hok').onclick = () =>
-  tipNow === 'motion' ? chooseMotion('on') : tipNow === 'parked' ? open(asked()) : learn(tipNow);
-$('hno').onclick = () => (tipNow === 'parked' ? asked() : chooseMotion('off'));
+  tipNow === 'motion'
+    ? chooseMotion('on')
+    : tipNow === 'parked'
+      ? open(asked())
+      : tipNow === 'eve'
+        ? lookBack()
+        : learn(tipNow);
+$('hno').onclick = () => {
+  if (tipNow === 'parked') return asked();
+  if (tipNow !== 'eve') return chooseMotion('off');
+  S.eve = day();
+  save(false);
+  tip();
+};
 $('nimp').onclick = () => {
   settingsAt('impb');
 };
@@ -2868,6 +2985,7 @@ addEventListener('keydown', (e) => {
         if (!on) setLens(true);
       },
       t: toToday,
+      e: () => lookBack(),
       c: o && !kids(o).length && (() => close(o)),
       p:
         o &&
@@ -4293,7 +4411,7 @@ function checkIn(first) {
     } else checkIn();
   };
   three('moods', ['Low', 'Okay', 'Good'], mood(), pick);
-  $('enb').hidden = $('far').hidden = !!first;
+  $('enb').hidden = $('far').hidden = $('lbr').hidden = !!first;
   $('enx').textContent = first ? 'Not now' : 'Done';
   $('enp').textContent = first
     ? 'This sets how much room your river has today, and how much it shows you.'
@@ -4848,6 +4966,7 @@ $('set').onclick = () => {
   sceneUI();
   calList();
   storage();
+  soundUI();
   ds.showModal();
   ds.firstElementChild.scrollTop = 0;
 };
@@ -5121,7 +5240,172 @@ $('xc').onclick = () =>
   out('uppvind-loops.csv', '\ufeff' + toCsv([...S.t, ...ideaLoops()], repText), 'text/csv');
 $('xm').onclick = () => out('uppvind-loops.md', toMarkdown([...S.t, ...ideaLoops()]), 'text/markdown');
 $('xi').onclick = () => out('uppvind-due-dates.ics', toIcs(S.t), 'text/calendar');
+/* ---------- looking back on a day ---------- */
+function lookBack() {
+  const d = day(),
+    shut = [],
+    rp = S.hist[d] || 0,
+    mn = S.log.filter((l) => l.d === d).reduce((a, l) => a + (l.m || 0), 0);
+  S.eve = d;
+  save(false);
+  tip();
+  walk(S.t, (o, p) => o.s === 'done' && o.done === d && shut.push([o, p]));
+  const gold = shut.filter(
+    ([o]) => o.star && S.sky.s.some((x) => x.id === o.star && sky.state(x) === 'done'),
+  );
+  $('dysum').textContent =
+    [
+      shut.length ? 'You closed ' + shut.length + (shut.length > 1 ? ' loops' : ' loop') : '',
+      gold.length ? gold.length + (gold.length > 1 ? ' stars turned gold' : ' star turned gold') : '',
+      rp ? rp + ' repeating done' : '',
+      mn ? mn + ' minutes of focus' : '',
+    ]
+      .filter(Boolean)
+      .join(', ') + (shut.length || rp || mn ? '.' : 'Nothing closed today. Some days are like that.');
+  $('dyl').replaceChildren(
+    ...shut.map(([o, p]) => {
+      const li = document.createElement('li');
+      li.textContent = o.n;
+      if (gold.some(([g]) => g === o)) li.className = 'gold';
+      if (p) {
+        const m = document.createElement('small');
+        m.textContent = 'in ' + p.n.toLowerCase();
+        li.append(m);
+      }
+      return li;
+    }),
+  );
+  // The one most likely to be picked up tomorrow.
+  const next = roots().find((o) => !o.rep);
+  $('dynl').hidden = !next;
+  if (next) {
+    $('dynl').firstElementChild.textContent = 'For tomorrow, where did you leave off on ' + next.n + '?';
+    $('dyn').value = next.note || '';
+    $('dyn').oninput = () => {
+      const f = find(next.id);
+      if (f) f.o.note = $('dyn').value;
+      save();
+    };
+  }
+  heavy();
+  $('dygo').hidden = !gl || !shut.length;
+  if (!$('dDay').open) $('dDay').showModal();
+  $('h1y').focus({ preventScroll: true });
+}
+// What's pulling hardest, with a way to set each down for the night.
+function heavy(said) {
+  const d = day(),
+    box = $('dyp'),
+    h = document.createElement('h3'),
+    ul = document.createElement('ul'),
+    a = roots()
+      .filter((o) => !o.rep)
+      .sort((x, y) => drain(y) - drain(x))
+      .slice(0, 3);
+  box.replaceChildren();
+  if (said) {
+    const p = document.createElement('p');
+    p.setAttribute('role', 'status');
+    p.textContent = said;
+    box.append(p);
+  }
+  if (!a.length) return;
+  h.textContent = 'Still pulling. Set any of it down?';
+  for (const o of a) {
+    const li = document.createElement('li'),
+      b = document.createElement('b'),
+      r = document.createElement('div');
+    li.className = 'need';
+    b.textContent = o.n;
+    r.className = 'row';
+    for (const [t, f] of [
+      ['Park until tomorrow', () => (park(o, d + 1), heavy(o.n + ' is parked until tomorrow.'))],
+      ['Let it go', () => (letGo(o), heavy('You let go of ' + o.n + '.'))],
+    ]) {
+      const x = document.createElement('button');
+      x.textContent = t;
+      x.setAttribute('aria-label', t + ': ' + o.n);
+      x.onclick = f;
+      r.append(x);
+    }
+    li.append(b, r);
+    ul.append(li);
+  }
+  box.append(h, ul);
+}
+$('dDay').addEventListener('close', render);
+$('lb').onclick = () => {
+  $('dEn').close();
+  lookBack();
+};
+$('dygo').onclick = () => {
+  $('dDay').close();
+  toToday();
+  if (still) look.a = look.b = 0;
+  toNow = false;
+  // As far as the last thing closed today.
+  const n = closedOn()[day()]?.length || 0;
+  drift = Math.max(PB, PR[n - 1]?.i ?? PB);
+  if (still) frame(0.016);
+};
+// The river and sky as they are, without labels. Nothing leaves the device unless it's shared.
+async function picture() {
+  if (!gl) return;
+  const c = document.createElement('canvas'),
+    x = c.getContext('2d'),
+    was = sharp;
+  sharp = Math.max(1, 2 / Math.min(1.75, devicePixelRatio || 1));
+  size();
+  // Drawn and copied in one go, before the browser clears it.
+  frame(0.0001);
+  c.width = cv.width;
+  c.height = cv.height;
+  x.drawImage(cv, 0, 0);
+  x.drawImage($('sky'), 0, 0, c.width, c.height);
+  sharp = was;
+  size();
+  const b = await new Promise((r) => c.toBlob(r, 'image/png'));
+  try {
+    await saver('uppvind-river.png', b, 'image/png');
+    toast('Picture saved.');
+  } catch (e) {
+    if (e?.name !== 'AbortError') toast("This browser wouldn't save the picture.");
+  }
+}
+$('pic').onclick = () => {
+  ds.close();
+  picture();
+};
+$('dypic').onclick = () => {
+  $('dDay').close();
+  picture();
+};
+const soundUI = () =>
+  chips(
+    'snc',
+    [
+      ['Off', 'off'],
+      ['Chimes', 'touch'],
+      ['Chimes and river', 'river'],
+    ],
+    S.sound || 'off',
+    (v) => {
+      S.sound = v;
+      save(false);
+      setSound(v);
+      soundUI();
+      if (v !== 'off') setTimeout(() => play('close'), 120);
+    },
+  );
+// Sound needs a tap before a browser allows it, so it starts with the first one.
+addEventListener('pointerup', () => S.sound && S.sound !== 'off' && setSound(S.sound), { once: true });
+addEventListener('keydown', () => S.sound && S.sound !== 'off' && setSound(S.sound), { once: true });
 /* ---------- run ---------- */
+// Dots drawn for each point on the screen. Never below one, which looks blocky.
+const pixels = () => {
+  const top = Math.min(1.75, devicePixelRatio || 1);
+  return Math.max(Math.min(1, top), top * sharp);
+};
 function size() {
   W = $('stage').clientWidth || 390;
   H = $('stage').clientHeight || 700;
@@ -5130,7 +5414,7 @@ function size() {
   eye.size(W, H, hz0());
   sky.size(W, H, hz0());
   if (S) past();
-  const r = Math.min(1.75, devicePixelRatio || 1);
+  const r = pixels();
   cv.width = W * r;
   cv.height = H * r;
   if (gl) {
@@ -5160,6 +5444,7 @@ const api = {
   mid,
   land,
   impact() {
+    play('land');
     surge = Math.min(0.8, surge + 0.35);
     if (!still) wave = 3.2;
     navigator.vibrate?.(24);
@@ -5231,11 +5516,28 @@ function go() {
   prev = performance.now();
   requestAnimationFrame(tick);
 }
+// Draws with fewer pixels when a device can't keep up, so touch stays quick and
+// the battery cool. It only steps down, since going back and forth would flicker.
+let slow = 0,
+  seenF = 0;
+function pace(ms) {
+  if (ms > 250 || document.hidden) return;
+  slow += ms;
+  if (++seenF < 80) return;
+  const avg = slow / seenF,
+    was = pixels();
+  slow = seenF = 0;
+  if (avg < 27 || was <= 1) return;
+  sharp *= 0.8;
+  size();
+}
 function tick(n) {
   if (still) {
     run = false;
     return;
   }
+  pace(n - prev);
+  flowing(fl + surge);
   const d = Math.min(0.05, (n - prev) / 1000);
   prev = n;
   // Asked for first, so one bad frame can't stop the river.

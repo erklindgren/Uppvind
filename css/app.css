@@ -282,7 +282,15 @@ h1 {
   text-align: right;
 }
 .lp.od small {
-  color: color-mix(in srgb, var(--late) var(--o, 100%), var(--ink));
+  /* An outline as well as a color, and never so deep it's hard to read. */
+  display: block;
+  width: fit-content;
+  margin: 2px auto 0;
+  padding: 0 7px 1px;
+  border: 1.5px solid color-mix(in srgb, var(--late) var(--o, 100%), var(--ink));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg) 70%, #0000);
+  color: color-mix(in srgb, var(--late) calc(var(--o, 100%) * 0.45), var(--ink));
   font-weight: 700;
 }
 nav {
@@ -2116,4 +2124,63 @@ kbd {
   border: 0;
   background: none;
   text-decoration: underline;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#dyl,
+#dyp ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#dyl li {
+  padding: 6px 0;
+}
+#dyl li small {
+  margin-left: 8px;
+  color: var(--dim);
+}
+#dyl li.gold::before {
+  content: '\2605  ';
+  color: #ffdb80;
+}
+#h1y:focus {
+  outline: none;
+}
+/* Popups let the river show through, and go away on their own. */
+#toast,
+#hint {
+  border: 1px solid color-mix(in srgb, var(--ink) 20%, #0000);
+  background: color-mix(in srgb, var(--sheet) 50%, #0000);
+  -webkit-backdrop-filter: blur(10px) saturate(1.3);
+  backdrop-filter: blur(10px) saturate(1.3);
+  color: var(--ink);
+  box-shadow: none;
+  transition: opacity 0.9s;
+}
+#toast #undo {
+  color: var(--ink);
+}
+#toast.fade,
+#hint.fade {
+  opacity: 0;
+  pointer-events: none;
+}
+@starting-style {
+  #toast,
+  #hint {
+    opacity: 0;
+  }
+}
+.lp.od.sd small {
+  margin-left: 0;
+}
+.lp.od.sd.lf small {
+  margin: 2px 0 0 auto;
 }

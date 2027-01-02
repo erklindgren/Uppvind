@@ -24,6 +24,8 @@ _Uppvind_ is Swedish for updraft: the rising air that lifts you and keeps a fire
 
 **Your energy has a history.** Tap the drop to see this week's river day by day, the last four weeks, and whether today is running wider or thinner.
 
+**Look back on today.** Press E, or tap the drop. See what you closed and which stars turned gold, leave yourself a note for tomorrow, set down what's still pulling, then drift back through it. In the evening it offers once. There are no streaks.
+
 **Nothing gets forgotten quietly.** A parked loop wakes on its date. One with no date gets a gentle question after three weeks. **List** also gathers ideas you haven't looked at in a month, to take on, let go or leave.
 
 ### Every constellation is a whiteboard
@@ -34,7 +36,7 @@ Zoom into a constellation and double-tap to add a star right there, or pick a to
 
 ## Choose how it looks
 
-**Settings > Look** has three rivers: **Water**, **Fire** and **Wireframe**, which borrows from early computer graphics. Each remembers its own colors. You can also pick the horizon, hold everything still, or skip the picture and use a plain list. Now and then a shooting star, a satellite or an aurora passes over.
+**Settings > Look** has three rivers: **Water**, **Fire** and **Wireframe**, which borrows from early computer graphics. Each remembers its own colors. Sound is off until you choose it. You can save a picture of your river with no words on it, pick the horizon, hold everything still, or skip the picture and use a plain list. Now and then a shooting star, a satellite or an aurora passes over.
 
 ![The same river drawn as a neon wireframe over a grid](docs/wireframe.jpg)
 
@@ -58,7 +60,7 @@ Tap **?** in the app to see these any time.
 ## Without the picture, or without color
 
 - **List** is the whole app in words, built from ordinary headings, lists and buttons for screen readers. It starts with today's energy in a sentence, then what's past due, due this week, open, parked and quiet. Press Tab on opening and **Open the plain list** is the first thing you reach.
-- **Overdue never relies on color.** The loop says how many days over it is, in bold, and its edges grow spikes.
+- **Overdue never relies on color.** The loop says how many days over it is, inside an outline, and it grows more and longer spikes as the days pass. Both hold up in grayscale.
 - Every loop in the river is a real button with its name on it, and everything works from a keyboard.
 - **Hold still** in Settings stops the motion. It starts that way if your device asks for less.
 
@@ -125,6 +127,7 @@ You can save a full backup, a spreadsheet, a checklist or a calendar of due date
 | `js/app.js`                                                | The river, the loops and every screen               |
 | `js/energy.js`                                             | How loops and check-ins set the river's strength    |
 | `js/camera.js`                                             | Looking around, and where constellations sit        |
+| `js/sound.js`                                              | Water and chimes, made in code                      |
 | `js/sort.js`                                               | Tells an idea, a loop and a repeat apart            |
 | `js/depth.js`                                              | Zooming into ideas without a limit                  |
 | `js/theme.js`                                              | Turns three colors into a full, readable theme      |
