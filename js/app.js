@@ -397,6 +397,7 @@ const top5 = () => {
 const key = (o) => {
   const low = mood() === 1,
     big = kids(o).length > 0;
+  if (S.front?.id === o.id && S.front.d === day()) return -1e6;
   if (late(o)) return !low ? -100 - late(o) : big ? -20 : -100 + Math.min(40, late(o));
   if (o.due === day()) return low && big ? -10 : -50;
   // By date. Loops without one wait behind this week's. Big ones step back on a low day.
@@ -1615,12 +1616,11 @@ function place() {
     b.style.height = rv * 2 + 'px';
     b.style.transform = `translate(${x - r}px,${y - rv}px)`;
     const s = b.firstChild,
-      sd = !up && !focus && a.i - adv > 1.5;
+      left = a.t ? a.sx < (a.t.at(a.t.E[0] ?? a.x, a.y)?.[0] ?? a.sx) : a.n % 2 === 1,
+      // Beside it, on the side away from the river. With no room there, it goes below.
+      sd = !up && !focus && a.i - adv > 1.5 && (left ? x - r : W - x - r) > 76;
     b.classList.toggle('sd', sd);
-    b.classList.toggle(
-      'lf',
-      sd && (a.t ? a.sx < (a.t.at(a.t.E[0] ?? a.x, a.y)?.[0] ?? a.sx) && x - r > 84 : a.n % 2 === 1),
-    );
+    b.classList.toggle('lf', sd && left);
     b.style.visibility =
       y - r > H || y + r < 0 || x - r > W || x + r < 0 || (!up && !focus && a.i - adv > 4.7)
         ? 'hidden'
@@ -4755,6 +4755,7 @@ const api = {
   embed,
   canEmbed: () => prepared('embed'),
   eye,
+  mid,
   land,
   impact() {
     surge = Math.min(0.8, surge + 0.35);
@@ -4778,7 +4779,22 @@ const api = {
     open(o);
   },
   toRiver(l, n) {
-    change(n + ' is in the river. Its star is burning.', () => S.t.push(l));
+    l.at = Date.now();
+    walk([l], (o) => (o.at = l.at));
+    // Back to today, facing ahead, with this one first in line until tomorrow.
+    up = lens = false;
+    focus = null;
+    av = 0;
+    toNow = look.home = true;
+    if (still) {
+      adv = 0;
+      look.a = look.b = 0;
+      look.home = toNow = false;
+    }
+    change(n + ' is in the river. Its star is burning.', () => {
+      S.t.push(l);
+      S.front = { id: l.id, d: day() };
+    });
   },
 };
 const sky = makeSky(api),

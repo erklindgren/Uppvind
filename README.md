@@ -18,7 +18,7 @@ _Uppvind_ is Swedish for updraft: the rising air that lifts you and keeps a fire
 
 **Open tasks are whirlpools.** Each one, called a loop, pulls current out of the river until you close it, park it or let it go. Big loops hold smaller ones. A longer arm means you've said it matters more. Overdue ones turn color and pull a little harder each day, for up to a week.
 
-**Ideas are stars.** They ask nothing of you. Related ones gather into constellations, and each constellation keeps its place in the sky. Drag a star down to the river when you're ready to take it on. It burns while the loop is open and turns gold when you close it.
+**Ideas are stars.** They ask nothing of you. Related ones gather into constellations, and each constellation keeps its place in the sky. Drag a star, or a whole constellation, down to the river when you're ready to take it on. It burns while the loop is open and turns gold when you close it. A constellation that's all in the river slowly fades to a faint trace.
 
 **One + adds everything.** Write what's on your mind. It works out whether that's an idea, a loop or something that repeats, and one tap fixes a wrong guess.
 

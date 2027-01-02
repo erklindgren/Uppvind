@@ -96,7 +96,8 @@ export function makeSky(api) {
         [gloops, o.con],
       ])
         if (id) {
-          const x = m.get(id) || { open: null, done: 0 };
+          const x = m.get(id) || { open: null, done: 0, at: 0 };
+          x.at = Math.max(x.at, (o.at ??= Date.now()));
           if (o.s === 'done') x.done++;
           else x.open = o;
           m.set(id, x);
@@ -124,6 +125,16 @@ export function makeSky(api) {
     return !l ? 'idea' : l.open ? 'burn' : 'done';
   };
   const all = (list) => list.flatMap((s) => [s, ...all(kids(s.id))]);
+  // When the last of a constellation's ideas went to the river. Null while any are still up here.
+  function wentAt(list) {
+    const a = list.filter((s) => s.k === 'idea' || s.k === 'link');
+    return a.length && a.every((s) => loops.has(s.id)) ? Math.max(...a.map((s) => loops.get(s.id).at)) : null;
+  }
+  // Once it's in the river its place in the sky fades over a week, to a faint trace.
+  const ghost = (list, now = Date.now()) => {
+    const t = wentAt(list);
+    return t == null ? 1 : 1 - 0.84 * Math.min(1, Math.max(0, (now - t) / 6048e5)) ** 0.6;
+  };
   function tallyOf(gid) {
     const a = all(members(gid)).filter((s) => s.k === 'idea');
     return {
@@ -217,12 +228,13 @@ export function makeSky(api) {
       const q = g.spot || skySpot(g.sk ?? 0),
         v = api.eye.dir(q.az, q.al),
         m = middle(g.id, true),
-        size = Math.max(44, q.big * api.eye.uniforms.f);
+        size = Math.max(44, q.big * api.eye.uniforms.f),
+        gone = ghost(members(g.id), now);
       out.set(g.id, {
         x: v ? v[0] : -9 * W,
         y: v ? v[1] : base * 0.5,
         s: size / (2 * m.r),
-        a: v ? Math.min(1, 0.55 + 0.45 * glow(g.seen, now) + (tallyOf(g.id).burn ? 0.35 : 0)) : 0,
+        a: v ? Math.min(1, 0.55 + 0.45 * glow(g.seen, now) + (tallyOf(g.id).burn ? 0.35 : 0)) * gone : 0,
         size,
         mx: m.x,
         my: m.y,
@@ -375,15 +387,22 @@ export function makeSky(api) {
     if (k < 1) v = wide();
     else for (let i = 0; i < 3 && v.f != null; i++) v = D.outer(v);
     const spotOf = (s, g) => {
+      const ox = drag?.rs === s.id ? drag.dx : 0,
+        oy = drag?.rs === s.id ? drag.dy : 0;
       const bx = (g ? g.x : 0) + s.x,
         by = (g ? g.y : 0) + s.y,
         b = [(bx - v.x) * v.s + W / 2, (by - v.y) * v.s + mid, v.s];
       if (k === 1) return [...b, 1];
-      if (!g) return [...looseSpot(s), 0.2, 0.55].map((q, i) => (i < 3 ? lerp(q, b[i], k) : lerp(q, 1, k)));
+      if (!g) {
+        const [lx, ly] = looseSpot(s);
+        return [lx + ox, ly + oy, 0.2, 0.55 * ghost([s])].map((q, i) =>
+          i < 3 ? lerp(q, b[i], k) : lerp(q, 1, k),
+        );
+      }
       const r = ride.get(g.id),
         dx = drag?.ride === g.id ? drag.dx : 0,
         dy = drag?.ride === g.id ? drag.dy : 0,
-        a = [r.x + (s.x - r.mx) * r.s + dx, r.y + (s.y - r.my) * r.s + dy, r.s];
+        a = [r.x + (s.x - r.mx) * r.s + dx + ox, r.y + (s.y - r.my) * r.s + dy + oy, r.s];
       return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), a[2] * Math.pow(b[2] / a[2], k), lerp(r.a, 1, k)];
     };
     const walk = (s, x, y, sc, a, depth) => {
@@ -541,6 +560,18 @@ export function makeSky(api) {
       horizon(hz + k * H * 0.5);
       c.globalAlpha = 1;
     }
+    // The name of the star in your hand, since the ride shows stars without names.
+    if (drag?.rs && drag.px != null) {
+      c.font = '600 17px ' + getComputedStyle(document.body).fontFamily;
+      c.textAlign = 'center';
+      c.fillStyle = rgb(ink);
+      c.shadowColor = rgb(TH.low);
+      c.shadowBlur = 6;
+      const s = star(drag.rs),
+        w = Math.min(W / 2 - 8, c.measureText(s.n).width / 2);
+      c.fillText(s.n, Math.max(w + 8, Math.min(W - w - 8, drag.px)), drag.py - 30, W - 16);
+      c.shadowBlur = 0;
+    }
     let held2 = null;
     if (drag?.px != null) {
       const from = on ? H * 0.45 : Math.max(40, hz * 0.7),
@@ -647,7 +678,7 @@ export function makeSky(api) {
     if (k < 0.5) {
       for (const g of sky().g) {
         const r = ride.get(g.id);
-        if (!r || r.a < 0.2) continue;
+        if (!r || r.a < 0.1) continue;
         const x = item('c' + g.id, () => {
           const b = el('button', 'cn');
           b.dataset.g = g.id;
@@ -661,9 +692,25 @@ export function makeSky(api) {
         move(x.b, r.x - w / 2 + dx, r.y - w / 2 + dy);
         x.b.style.opacity = fade * (1 - k * 2);
         x.b.firstChild.textContent = g.n;
-        x.b.classList.toggle('on', named === g.id);
+        x.b.classList.toggle('on', named === 'g' + g.id);
         x.b.classList.toggle('bare', !everything(g.id).length);
         x.b.setAttribute('aria-label', 'Constellation ' + g.n + ', ' + about(g.id));
+      }
+      // Ideas that aren't in a constellation yet can be tapped and dragged too.
+      for (const n of nodes) {
+        if (n.s.g != null || n.s.p != null || n.x < -40 || n.x > W + 40) continue;
+        const x = item('l' + n.s.id, () => {
+          const b = el('button', 'cn');
+          b.dataset.s = n.s.id;
+          b.append(el('span'));
+          return b;
+        });
+        x.b.style.width = x.b.style.height = '44px';
+        move(x.b, n.x - 22, n.y - 22);
+        x.b.style.opacity = fade * (1 - k * 2);
+        x.b.firstChild.textContent = n.s.n;
+        x.b.classList.toggle('on', named === 's' + n.s.id);
+        x.b.setAttribute('aria-label', 'Idea ' + n.s.n);
       }
     } else {
       const lab = (k - 0.5) * 2;
@@ -789,7 +836,7 @@ export function makeSky(api) {
       d = 1;
     for (const [id, r] of ride) {
       const q = Math.hypot(r.x - x, r.y - y) / Math.max(70, r.size * 0.8);
-      if (r.a > 0.2 && q < d) [d, t] = [q, { g: id }];
+      if (r.a > 0.1 && q < d) [d, t] = [q, { g: id }];
     }
     return t;
   }
@@ -1051,6 +1098,21 @@ export function makeSky(api) {
     if (drag) drop(null);
     if (!keep) pts.clear();
   }
+  // From the ride, a finger on a star takes that star. Anywhere else in the
+  // constellation takes all of it.
+  function grab(p, by) {
+    if (p.t.s) return { rs: p.t.s };
+    const a = members(p.t.g);
+    let d = by === 'mouse' ? 14 : 19,
+      best = null;
+    if (a.length > 1)
+      for (const n of nodes) {
+        if (n.depth || n.s.g !== p.t.g || BOARD.has(n.s.k)) continue;
+        const q = Math.hypot(n.x - p.x, n.y - p.y);
+        if (q < d) [d, best] = [q, n.s.id];
+      }
+    return best ? { rs: best } : { ride: p.t.g };
+  }
   const river = (y) => (on ? y > H - 92 : y > Math.min(hz + 36, H * 0.72));
   box.addEventListener('pointerdown', (ev) => {
     if (ev.button) return;
@@ -1099,7 +1161,9 @@ export function makeSky(api) {
       press.moved = true;
       clearTimeout(held);
       if (press.t && (!on || press.t.s || press.t.g)) {
-        drag = on ? { ...press.t, was: JSON.stringify(sky()) } : { ride: press.t.g, dx: 0, dy: 0 };
+        drag = on
+          ? { ...press.t, was: JSON.stringify(sky()) }
+          : { ...grab(press, ev.pointerType), dx: 0, dy: 0 };
         try {
           box.setPointerCapture(ev.pointerId);
         } catch {}
@@ -1112,7 +1176,7 @@ export function makeSky(api) {
     if (drag) {
       drag.px = x;
       drag.py = y;
-      if (drag.ride) {
+      if (drag.ride || drag.rs) {
         drag.dx += dx;
         drag.dy += dy;
       } else if (drag.s) {
@@ -1242,8 +1306,9 @@ export function makeSky(api) {
   }
   function tap(t, x, y, now = performance.now()) {
     if (!on) {
-      if (named === t?.g) return open(t);
-      named = t ? t.g : null;
+      const id = t && (t.s ? 's' + t.s : 'g' + t.g);
+      if (id && named === id) return open(t);
+      named = id || null;
       clearTimeout(tap.t);
       tap.t = setTimeout(() => {
         named = null;
@@ -1276,6 +1341,17 @@ export function makeSky(api) {
     const g = drag;
     drag = null;
     $('drop').hidden = true;
+    if (g.rs) {
+      const s = star(g.rs);
+      if (y != null && river(y)) toRiver({ s: s.id }, g);
+      else if (y != null) {
+        // Over another constellation, it joins that one. Anywhere else, it goes home.
+        const t = nearby(g.px, g.py);
+        if (t && t.g !== s.g) api.change('Joined ' + group(t.g).n + '.', () => join(s, t.g));
+        sync();
+      }
+      return again();
+    }
     if (g.ride) {
       if (y != null && river(y)) toRiver({ g: g.ride }, g);
       else if (y != null && Math.hypot(g.dx, g.dy) > 14) {
@@ -1611,10 +1687,10 @@ export function makeSky(api) {
     const n = t.s ? nodes.find((q) => q.s.id === t.s) : null,
       x = from?.px ?? n?.x ?? W / 2,
       y = from?.py ?? n?.y ?? base * 0.5,
-      [x2, y1] = api.land(base + H * 0.24),
-      y2 = Math.min(H * 0.8, Math.max(y + 50, y1));
+      // The view turns back to today as it falls, so it lands where that will be.
+      y2 = Math.min(H * 0.8, Math.max(y + 50, base + H * 0.24));
     if (on) close();
-    fx.fall(x, y, x2, y2);
+    fx.fall(x, y, api.mid(y2), y2);
     api.toRiver(l, t.s ? star(t.s).n : group(t.g).n);
   }
 
