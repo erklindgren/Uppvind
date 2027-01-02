@@ -985,7 +985,7 @@ function whirl(C, R, g, o, b, seed) {
       if (a && c && d && e) for (const q of [a, c, d, c, e, d]) vtx(q[0], q[1], q[2], q[3], 4, o, b, seed);
     }
 }
-function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = false) {
+function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = 0) {
   /* one stream: leaves E, winds in around C, ends in a point */
   const px = R * cam.s;
   if (px < 2.5 || k < 0.02) return;
@@ -1001,9 +1001,11 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = false) {
   const u0 = uAt(ey);
   let u = 0,
     lp = E;
-  // An empty eddy winds right in. One holding others leaves them room in the middle.
-  const tot = (full ? 8.2 : 12.5) * k,
-    shut = full ? 0.2 : 0.74;
+  // An empty eddy winds right in. One holding others (full is 1) leaves them room in the middle.
+  const by = (v, w) => v + (w - v) * full,
+    tot = by(12.5, 8.2) * k,
+    shut = by(0.74, 0.2),
+    po = by(1.05, 1.6);
   for (let i = 0; i <= N; i++) {
     let p,
       s = i / N;
@@ -1011,7 +1013,7 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = false) {
     else {
       const f = (i - nb) / (N - nb),
         a = th + g * f * tot,
-        r = R * (1 - shut * Math.pow(f, full ? 1.6 : 1.05)) * (1 + 0.035 * Math.sin(a * 3 + T * 1.7 + seed));
+        r = R * (1 - shut * Math.pow(f, po)) * (1 + 0.035 * Math.sin(a * 3 + T * 1.7 + seed));
       p = [C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r];
     }
     u += Math.hypot(p[0] - lp[0], p[1] - lp[1]) / (R * 0.55);
@@ -1019,7 +1021,7 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = false) {
     const hit = beat(u0 + u * 0.7),
       w =
         R *
-        (full ? 0.05 + 0.42 * Math.pow(1 - s, 1.35) : 0.035 + 0.36 * Math.pow(1 - s, 1.25)) *
+        (by(0.035, 0.05) + by(0.36, 0.42) * Math.pow(1 - s, by(1.25, 1.35))) *
         Math.min(1, 0.12 + s / 0.09) *
         Math.min(1, (1 - s) / 0.16) *
         (0.5 + 0.5 * k) *
@@ -1067,7 +1069,7 @@ function curl(E, dir, C, R, g, k, o, seed, b, ey = E[1], full = false) {
 /* ---------- layout: every loop has an eased position in one shared space ---------- */
 function at(o) {
   let a = A.get(o.id);
-  if (!a) {
+  if (!a || a.die) {
     a = { k: 0, x: null };
     A.set(o.id, a);
   }
@@ -1143,6 +1145,8 @@ function layout(d) {
 function inner(o, a, d, live) {
   const ks = kids(o),
     n = ks.length;
+  // It closes over the gap once the last one inside has gone down.
+  ease(a, 'full', n || [...A.values()].some((c) => c.die && c.into === a) ? 1 : 0, d, 3);
   ks.forEach((k, i) => {
     const c = at(k),
       an = -Math.PI / 2 + (i / n) * Math.PI * 2 + (n === 2 ? Math.PI / 2 : 0) + 0.25,
@@ -1159,7 +1163,8 @@ function inner(o, a, d, live) {
     c.R = c.rR * a.R;
     c.g = -a.g;
     const e = an - a.g * 0.45;
-    c.E = [a.x + Math.cos(e) * a.R * 0.9, a.y + Math.sin(e) * a.R * 0.9];
+    c.e = [Math.cos(e) * 0.9, Math.sin(e) * 0.9];
+    c.E = [a.x + c.e[0] * a.R, a.y + c.e[1] * a.R];
     c.D = [Math.sin(e) * a.g, -Math.cos(e) * a.g];
     c.b = a.b;
     live.add(k.id);
@@ -1250,6 +1255,54 @@ function standAll() {
   };
   go(top5(), null);
 }
+// A loop closed inside a bigger one rides that one's current inward and goes down the middle.
+function swallow(a, d) {
+  const p = a.into,
+    g = -p.g,
+    m = Math.hypot(a.rx, a.ry),
+    a0 = Math.atan2(a.ry, a.rx),
+    // Where it is on the way down, f from 0 to 1. It heads in before it swings round, so it
+    // clears the loops beside it, then circles quicker and tighter.
+    way = (f) => {
+      const n = a0 + g * (0.7 * f + 9 * f * f * f),
+        r = m * Math.pow(1 - f, 1.5);
+      return [p.x + Math.cos(n) * r * p.R, p.y + Math.sin(n) * r * p.R];
+    };
+  a.k -= d * 0.72;
+  const f = Math.min(1, 1 - a.k);
+  if (f > 0.8 && !a.fed) {
+    a.fed = true;
+    p.gulp = 1;
+  }
+  a.t = p.t;
+  a.off = p.off;
+  if (a.k <= 0 || a.off || p.x == null) return;
+  const C = way(f),
+    R = a.rR * p.R * Math.pow(1 - f, 0.7),
+    // Its arm lets go of the rim and trails behind it.
+    tr = way(Math.max(0, f - 0.16)),
+    c = Math.min(1, f / 0.25),
+    E = [0, 1].map((i) => {
+      const rim = (i ? p.y : p.x) + a.e[i] * p.R;
+      return rim + (tr[i] - rim) * c;
+    }),
+    l = Math.hypot(C[0] - E[0], C[1] - E[1]) || 1;
+  pj = a.t ? a.t.at : null;
+  if (R * cam.s > 3) whirl(C, R * 1.12, g, (a.o || 0) * a.k * 0.8, (a.b || 1) * (0.4 + 0.6 * a.k), a.seed);
+  curl(
+    E,
+    [(C[0] - E[0]) / l, (C[1] - E[1]) / l],
+    C,
+    R,
+    g,
+    0.45 + 0.55 * a.k,
+    (a.o || 0) * a.k,
+    a.seed,
+    1.3,
+    a.E[1],
+  );
+  pj = null;
+}
 function paintTree(o, l) {
   const a = A.get(o.id);
   if (
@@ -1259,13 +1312,15 @@ function paintTree(o, l) {
     (l === 0 && (a.sy * cam.s + cam.y < -a.sR * cam.s * 2 || a.sy * cam.s + cam.y > H + a.sR * cam.s * 3))
   )
     return;
-  const h = a.hold || 0;
+  const h = a.hold || 0,
+    // Brighter for a moment when it has just swallowed a loop inside it.
+    lit = (a.b || 1) * (1 + 0.7 * (a.gulp || 0));
   pj = a.t ? a.t.at : null;
-  const full = kids(o).length > 0,
+  const full = a.full ?? 0,
     R = a.R * (1 - h * 0.45),
     k = a.k * (1 - h * 0.5);
   if (R * cam.s > 5)
-    whirl([a.x, a.y], R * 1.12, -a.g, (a.o || 0) * 0.8, (a.b || 1) * k * (full ? 0.5 : 1), (o.id * 1.7) % 9);
+    whirl([a.x, a.y], R * 1.12, -a.g, (a.o || 0) * 0.8, lit * k * (1 - 0.5 * full), (o.id * 1.7) % 9);
   curl(
     a.root && a.t ? a.t.E : a.E,
     a.root && a.t ? a.t.D : a.D,
@@ -1275,7 +1330,7 @@ function paintTree(o, l) {
     a.k * (1 - h * 0.5),
     a.o || 0,
     (o.id * 1.7) % 9,
-    (a.b || 1) * (1 + h * 0.5),
+    lit * (1 + h * 0.5),
     a.E[1],
     full,
   );
@@ -1405,8 +1460,10 @@ function burnFrame(d) {
     dist = (o) => A.get(o.id)?.t?.d ?? 0;
   if (bkNow) order.sort((a, b) => dist(b) - dist(a));
   for (const o of order) paintTree(o, 0);
-  for (const [, a] of A)
-    if (a.die) {
+  for (const [, a] of A) {
+    if (a.gulp) a.gulp = Math.max(0, a.gulp - d * 1.3);
+    if (a.die && a.into) swallow(a, d);
+    else if (a.die) {
       a.k -= d * 1.5;
       stand(a, a.root);
       pj = a.t ? a.t.at : null;
@@ -1423,6 +1480,7 @@ function burnFrame(d) {
           1.4,
         );
     }
+  }
   pj = null;
   for (const [id, a] of A) if (a.die && a.k <= 0) A.delete(id);
   if (!up && !focus && vw < 0.3)
@@ -1489,6 +1547,17 @@ function burnFrame(d) {
     p.l -= d * (p.f ? 0.8 : 0.9);
     if (p.l <= 0) {
       sparks.splice(i, 1);
+      continue;
+    }
+    if (p.into) {
+      // Circling down inside the bigger loop, faster the closer it gets.
+      const q = p.into;
+      p.n -= q.g * d * (1.6 + 1.1 / (p.m + 0.14));
+      p.m *= Math.exp(-d * p.v);
+      const x = q.x + Math.cos(p.n) * p.m * q.R,
+        y = q.y + Math.sin(p.n) * p.m * q.R,
+        s = q.off ? null : q.t ? q.t.at(x, y) : [x, y];
+      if (s) dot(s[0], s[1], q.R * p.r * (0.4 + p.m), 0, Math.min(1, p.l * 2) * Math.min(1, p.m / 0.06));
       continue;
     }
     if (p.f) {
@@ -1793,6 +1862,25 @@ function burst(o, w) {
     A.delete(o.id);
     return;
   }
+  const pa = find(o.id)?.p,
+    into = pa && A.get(pa.id);
+  if (into && into.x != null && a.rx != null) {
+    a.into = into;
+    for (let i = 0; i < 16 + w * 8 && sparks.length < 220; i++) {
+      const n = Math.random() * 6.28,
+        x = a.rx + Math.cos(n) * a.rR,
+        y = a.ry + Math.sin(n) * a.rR;
+      sparks.push({
+        into,
+        n: Math.atan2(y, x),
+        m: Math.hypot(x, y),
+        v: 1.1 + Math.random() * 1.5,
+        l: 1.1 + Math.random() * 0.3,
+        r: 0.05 + Math.random() * 0.05,
+      });
+    }
+    return;
+  }
   for (let i = 0; i < 14 + w * 10 && sparks.length < 220; i++) {
     const n = Math.random() * 6.28,
       v = a.R * (0.8 + Math.random());
@@ -1833,11 +1921,19 @@ function close(o) {
     f = find(o.id);
   if (!f) return;
   burst(o, w);
-  surge = Math.min(0.7, surge + 0.14 + 0.09 * w);
-  if (!still) wave = 3.2;
+  // Only a loop on the river itself sends its current straight back to it.
+  if (!f.p) {
+    surge = Math.min(0.7, surge + 0.14 + 0.09 * w);
+    if (!still) wave = 3.2;
+  }
+  const rest = f.p ? kids(f.p).length - 1 : 0;
   const lit =
     (o.star && S.sky.s.some((x) => x.id === o.star)) || (o.con && S.sky.g.some((x) => x.id === o.con));
-  const m = lit ? 'Closed. Its star is lit.' : 'Closed. That energy is back in your current.';
+  const m = lit
+    ? 'Closed. Its star is lit.'
+    : f.p
+      ? 'Closed. ' + rest + ' left inside ' + f.p.n + '.'
+      : 'Closed. That energy is back in your current.';
   change(m, () => {
     o.s = 'done';
     o.done = day();
@@ -1847,9 +1943,16 @@ function close(o) {
   });
   milestone();
   if (f.p && !kids(f.p).length) {
-    const g = find(f.p.id).p;
-    focus = g ? g.id : null;
-    render();
+    const id = f.p.id,
+      // Stay to watch it go down before stepping back out.
+      out = () => {
+        const p = find(id);
+        if (focus !== id || !p || kids(p.o).length) return;
+        focus = p.p ? p.p.id : null;
+        render();
+      };
+    if (still) out();
+    else setTimeout(out, 1500);
     toast('Everything inside is closed. Hold ' + f.p.n.toLowerCase() + ' to close it too.', true);
   }
 }
