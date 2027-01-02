@@ -4951,11 +4951,19 @@ const ideaLoops = () => {
 /* Photos and sketches travel inside a full backup as text. */
 // m is a picture, or a video's still. v is the video itself.
 const mediaIds = () => S.sky.s.flatMap((x) => [x.m, x.v]).filter(Boolean);
+// Videos come along until there's this much, past which a phone can choke on the file.
+const MOST = 15e7;
+const mediaSize = async () => {
+  let n = 0;
+  for (const id of mediaIds()) n += (await getMedia(id))?.data?.byteLength || 0;
+  return n;
+};
 async function withMedia() {
-  const media = {};
+  const media = {},
+    big = (await mediaSize()) > MOST;
   for (const id of mediaIds()) {
     const v = await getMedia(id);
-    if (!v) continue;
+    if (!v || (big && /^video/.test(v.type))) continue;
     const b = new Uint8Array(v.data);
     let t = '';
     for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768));
@@ -5033,14 +5041,17 @@ $('xj').onclick = async () => {
 const mb = (n) =>
   n < 1e6 ? 'under 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB';
 async function storage() {
-  let n = 0;
-  for (const id of mediaIds()) n += (await getMedia(id))?.data?.byteLength || 0;
+  const n = await mediaSize();
   // Photos and videos grow by a third as text inside the backup.
   const full = JSON.stringify(S).length + (n * 4) / 3;
   $('xtr').hidden = !n;
   $('xbig').hidden = full < 5e7;
   $('xbig').textContent =
-    'With photos and videos, a full backup is about ' + mb(full) + '. Saving it may take a while.';
+    n > MOST
+      ? 'You have ' +
+        mb(n) +
+        ' of photos and videos, too much for one file. A full backup will leave the videos out, so keep those somewhere else.'
+      : 'With photos and videos, a full backup is about ' + mb(full) + '. Saving it may take a while.';
   const e = await navigator.storage?.estimate?.().catch(() => null);
   $('stor').hidden = !e?.quota;
   if (!e?.quota) return;

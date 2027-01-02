@@ -347,7 +347,7 @@ export function wireIdeas(api, sky) {
     if (!m) {
       v.hidden = true;
       $('sst').textContent =
-        "This video stayed on the device it was added on. Videos aren't part of backups.";
+        "This video isn't on this device. It was left out of the backup that brought the rest here.";
       $('spic').hidden = false;
       return;
     }
