@@ -30,6 +30,15 @@ function call(type, payload, onStatus, transfer = []) {
 /* ---------- get one ready ahead of time ---------- */
 export const prepare = (type, onStatus) => call(type, { warm: true }, onStatus);
 
+// Stops whatever is downloading or running. The next use starts fresh.
+export function halt() {
+  worker?.terminate();
+  worker = null;
+  const jobs = [...waiting.values()];
+  waiting.clear();
+  for (const job of jobs) job.reject(new DOMException('Stopped', 'AbortError'));
+}
+
 const FILES = {
   transcribe: 'models/onnx-community/moonshine-tiny-ONNX/onnx/decoder_model_merged_quantized.onnx',
   embed: 'models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx',
@@ -40,6 +49,19 @@ export async function prepared(type) {
     return !!(await caches.match(new URL(FILES[type], document.baseURI)));
   } catch {
     return false;
+  }
+}
+
+// Takes one off this device. The engine they share goes with the last of them.
+export async function forget(type) {
+  halt();
+  const at = (t) => new URL(FILES[t].split('/onnx/')[0] + '/', document.baseURI).href;
+  for (const name of await caches.keys()) {
+    if (!name.startsWith('uppvind-ai-')) continue;
+    const c = await caches.open(name);
+    for (const r of await c.keys()) if (r.url.startsWith(at(type))) await c.delete(r);
+    const left = (await c.keys()).map((r) => r.url);
+    if (!Object.keys(FILES).some((t) => left.some((u) => u.startsWith(at(t))))) await caches.delete(name);
   }
 }
 

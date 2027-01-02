@@ -89,6 +89,39 @@ test('ideas with no words in common can still find each other', async () => {
   assert.match(row, /in \w+/);
 });
 
+test('a model can be removed, cancelled and fetched again', async () => {
+  const button = () => page.innerText('#gs'),
+    until = (re) =>
+      page.waitForFunction((t) => new RegExp(t).test(document.querySelector('#gs').textContent), re, {
+        timeout: 90000,
+      }),
+    files = () =>
+      page.evaluate(async () => {
+        const c = await caches.open('uppvind-ai-1');
+        return (await c.keys()).filter((r) => r.url.includes('all-MiniLM')).length;
+      });
+  await page.reload();
+  await page.click('#set');
+  await page.click('#b-app');
+  await until('^Remove');
+  assert.ok((await files()) > 0);
+  await page.click('#gs');
+  await until('^Get');
+  assert.equal(await files(), 0);
+  // Two taps in a row: start, then cancel before it can finish.
+  await page.evaluate(() => {
+    const b = document.querySelector('#gs');
+    b.click();
+    b.click();
+  });
+  await until('^Get');
+  assert.equal(await page.innerText('#xtm'), 'Stopped.');
+  await page.click('#gs');
+  await until('^Remove');
+  assert.match(await button(), /39 MB/);
+  await page.click('#dSet [data-x]');
+});
+
 test('a full backup moves everything to another device', async () => {
   await page.keyboard.press('Escape');
   await page.click('#set');

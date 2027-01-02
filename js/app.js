@@ -7,7 +7,7 @@ import { LOOK_DOWN, LOOK_UP, makeCamera } from './camera.js';
 import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
 import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
 import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
-import { canRecord, embed, prepare, prepared, record, searchByMeaning } from './ai.js';
+import { canRecord, embed, forget, halt, prepare, prepared, record, searchByMeaning } from './ai.js';
 import { along, capacity, pull, reading, river, spaceFor } from './energy.js';
 import { booked, hasEvents, readCalendar, unzip } from './calendar.js';
 import {
@@ -2498,6 +2498,7 @@ $('hno').onclick = () => (tipNow === 'parked' ? asked() : chooseMotion('off'));
 $('nimp').onclick = () => {
   settingsAt('impb');
 };
+$('nidea').onclick = () => ideas.ask();
 $('nsmp').onclick = () => $('smp').onclick();
 // The picture never scrolls. Bringing something in the list into view mustn't shove it.
 $('stage').addEventListener('scroll', () => ($('stage').scrollTop = $('stage').scrollLeft = 0));
@@ -3091,7 +3092,13 @@ function calList() {
     li.className = 'it';
     n.className = 'nm';
     n.textContent = c.n;
-    m.textContent = 'Imported ' + fmt(c.got) + ', covers through ' + fmt(c.to);
+    const ago = day() - c.got;
+    m.textContent =
+      'Imported ' +
+      (ago < 1 ? 'today' : ago === 1 ? 'yesterday' : ago + ' days ago') +
+      ', covers through ' +
+      fmt(c.to) +
+      (ago >= 7 ? '. Import a fresh file to catch changes' : '');
     n.append(m);
     x.textContent = 'Remove';
     x.setAttribute('aria-label', 'Remove ' + c.n);
@@ -3236,7 +3243,7 @@ function sheet() {
     };
   }
   $('brep').hidden = !!f.p || o.c.length > 0;
-  $('bcop').hidden = !o.c.length;
+  $('bcop').hidden = $('bcoh').hidden = !o.c.length;
   $('bclose').hidden = n > 0;
   $('dt').value = o.due == null ? '' : new Date(o.due * DAY).toISOString().slice(0, 10);
   chips(
@@ -3808,6 +3815,7 @@ $('how').onclick = () => {
   $('dHow').classList.toggle('still', still);
   $('dHow').showModal();
 };
+$('abhow').onclick = () => $('how').onclick();
 // Straight to words, for anyone the picture doesn't work for.
 $('plain').onclick = () => {
   if (sky.on) sky.close();
@@ -4580,33 +4588,47 @@ $('bkb').onclick = () => {
 };
 // Voice and search are separate, optional downloads that run in this browser.
 async function extras() {
-  for (const [id, type, name, first] of [
-    ['gv', 'transcribe', 'Voice', 'fmic'],
-    ['gs', 'embed', 'Search by meaning', 'fask'],
+  for (const [id, type, name, size, first] of [
+    ['gv', 'transcribe', 'voice', 48, 'fmic'],
+    ['gs', 'embed', 'search by meaning', 39, 'fask'],
   ]) {
     const b = $(id),
-      done = () => {
-        b.textContent = name + ' is ready';
-        b.disabled = true;
-        $(first).hidden = true;
-        if (type === 'transcribe') $('fmic2').hidden = true;
-      };
+      say = (t) => ($('xtm').textContent = t);
+    let now; // 'get', 'busy' or 'have'
+    const show = (x) => {
+      now = x;
+      b.textContent = {
+        get: 'Get ' + name + ' (' + size + ' MB)',
+        busy: 'Cancel ' + name,
+        have: 'Remove ' + name + ' (' + size + ' MB)',
+      }[x];
+      const hide = x === 'have' || (type === 'transcribe' && !canRecord());
+      $(first).hidden = hide;
+      if (type === 'transcribe') $('fmic2').hidden = hide;
+    };
     b.onclick = async () => {
-      b.disabled = true;
-      $('xtm').textContent = 'Getting ' + name.toLowerCase() + ' ready...';
+      if (now === 'busy') return halt();
+      if (now === 'have') {
+        await forget(type);
+        show('get');
+        storage();
+        return say('Removed. It downloads again if you use it.');
+      }
+      show('busy');
+      say('Getting ' + name + ' ready...');
       try {
-        await prepare(type, (t) => ($('xtm').textContent = t));
-        $('xtm').textContent = name + ' now works without a connection.';
-        done();
+        await prepare(type, say);
+        show('have');
+        say('Done. This now works without a connection: ' + name + '.');
+        storage();
       } catch (e) {
+        show('get');
+        if (e?.name === 'AbortError') return say('Stopped.');
         console.error(e);
-        b.disabled = false;
-        $('xtm').textContent = name + " couldn't load. Check your connection and try again.";
+        say("That didn't finish. Check your connection, then try again.");
       }
     };
-    $(first).hidden = type === 'transcribe' && !canRecord();
-    if (type === 'transcribe') $('fmic2').hidden = !canRecord();
-    if (await prepared(type)) done();
+    show((await prepared(type)) ? 'have' : 'get');
   }
   $('extras').hidden = false;
 }
@@ -5066,7 +5088,20 @@ async function storage() {
     '.' +
     (e.usage > e.quota * 0.8 ? " That's nearly full, so save a backup and clear out old videos." : '');
   m.setAttribute('aria-label', p.textContent);
+  kept(await navigator.storage.persisted?.());
 }
+// Browsers can clear a site's data when space runs low, unless they've agreed not to.
+function kept(yes) {
+  $('stok').textContent = yes
+    ? 'This browser has agreed not to clear it when space runs low.'
+    : "This browser hasn't agreed to keep it if space runs low, so save backups. Installing the app helps.";
+  $('stor').lastElementChild.hidden = !!yes || !navigator.storage.persist;
+}
+$('stob').onclick = async () => {
+  const yes = await navigator.storage.persist();
+  kept(yes);
+  if (!yes) $('stok').textContent = 'It said no for now. Browsers often agree once the app is installed.';
+};
 $('xt').onclick = async () => {
   if (await out('uppvind-backup-no-media.json', JSON.stringify(S), 'application/json'))
     $('xmsg').textContent =

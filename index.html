@@ -245,8 +245,11 @@
       </div>
       <div id="sort" tabindex="-1" role="region" aria-label="Your loops as a list" hidden></div>
       <div id="none" hidden>
-        <p>Your river is running full. Tap + to begin.</p>
-        <div class="row"><button id="nimp">Bring tasks in</button><button id="nsmp">Try samples</button></div>
+        <p>Your river is running full. Tap + to add what's on your mind.</p>
+        <div class="row">
+          <button id="nidea">Start with an idea</button><button id="nimp">Bring tasks in</button
+          ><button id="nsmp">Try samples</button>
+        </div>
       </div>
       <div id="hint" hidden>
         <span id="htxt" role="status"></span><button id="hno" hidden>Keep still</button
@@ -382,6 +385,10 @@
           <button id="bin">Add a loop inside</button><button id="bcop">Use again</button
           ><button id="brep">Make it repeat</button><button data-x>Done</button>
         </div>
+        <p id="bcoh" class="hintp">
+          Use again makes a fresh copy, with every loop inside open again and no dates or notes. This one
+          stays as it is.
+        </p>
       </div>
     </dialog>
     <dialog id="dRep" aria-labelledby="h1r">
@@ -545,6 +552,8 @@
           <div id="stor" hidden>
             <div class="meter" role="img"><i></i></div>
             <p></p>
+            <p id="stok" aria-live="polite"></p>
+            <div class="row"><button id="stob">Ask it to keep this</button></div>
           </div>
           <h3>Start over</h3>
           <p>Both can be undone right after.</p>
@@ -722,7 +731,10 @@
               <dd>This page</dd>
             </div>
           </dl>
-          <p>Up and down travel the river. Left and right turn you.</p>
+          <p>
+            Up and down travel the river. Left and right turn you. Shift with up or down tilts the view. Enter
+            opens the loop you've tabbed to, and Escape steps back out of the sky.
+          </p>
         </div>
         <div class="row"><button data-x>Done</button></div>
       </div>
@@ -897,12 +909,7 @@
             </div>
             <div>
               <dt>Keyboard</dt>
-              <dd>
-                Press ? to see these any time. N adds anything, I adds an idea, S opens the sky, / finds, R
-                shows what repeats, L the list, M the month and T returns to today. With a loop selected, C
-                closes it and P parks it. Up and down travel the river, left and right turn you, and Shift
-                with up or down tilts the view.
-              </dd>
+              <dd>Press ? at any time. <button id="abhow">See every gesture and key</button></dd>
             </div>
           </dl>
         </details>

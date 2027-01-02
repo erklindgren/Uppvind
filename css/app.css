@@ -2102,3 +2102,18 @@ kbd {
 #stage.sorted #how {
   display: none;
 }
+.hintp {
+  margin: 0;
+  color: var(--dim);
+  font-size: 15px;
+}
+#stor p {
+  margin: 8px 0;
+}
+#abhow {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}

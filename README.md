@@ -22,6 +22,10 @@ _Uppvind_ is Swedish for updraft: the rising air that lifts you and keeps a fire
 
 **One + adds everything.** Write what's on your mind. It works out whether that's an idea, a loop or something that repeats, and one tap fixes a wrong guess. It tells you what tipped it. Put several things on separate lines to add them all.
 
+**Your energy has a history.** Tap the drop to see this week's river day by day, the last four weeks, and whether today is running wider or thinner.
+
+**Nothing gets forgotten quietly.** A parked loop wakes on its date. One with no date gets a gentle question after three weeks. **List** also gathers ideas you haven't looked at in a month, to take on, let go or leave.
+
 ### Every constellation is a whiteboard
 
 ![Inside a constellation: named stars joined by lines, with a sticky note and a shape among them](docs/board.jpg)
@@ -51,6 +55,15 @@ Tap **?** in the app to see these any time.
 | Move a constellation                    | Drag it across the sky           | Same                                       |                       |
 | Add anything                            | Tap **+**                        | Same                                       | N                     |
 
+## Without the picture, or without color
+
+- **List** is the whole app in words, built from ordinary headings, lists and buttons for screen readers. It starts with today's energy in a sentence, then what's past due, due this week, open, parked and quiet. Press Tab on opening and **Open the plain list** is the first thing you reach.
+- **Overdue never relies on color.** The loop says how many days over it is, in bold, and its edges grow spikes.
+- Every loop in the river is a real button with its name on it, and everything works from a keyboard.
+- **Hold still** in Settings stops the motion. It starts that way if your device asks for less.
+
+This hasn't been tested with people who use a screen reader every day. If that's you, please open an issue.
+
 ## Get it on your device
 
 There is no account and no server. Pick whichever suits you:
@@ -68,7 +81,7 @@ An installed copy opens without a connection. Voice and search by meaning work o
 They stay in the browser, at the address, where you made them. That means:
 
 - **Nobody can recover them for you.** Use **Settings > Data > Full backup** now and then. The app offers one after your first 10 closed loops, and before you import over your own.
-- **Each copy is separate.** The website, a Home Screen app, the one-file version and another computer don't share loops. Save a backup in one and import it in the other.
+- **Each copy is separate.** The website, a Home Screen app, the one-file version and another computer don't share loops. **Settings > Data > Send to another device** hands a backup over through your share menu. Import it on the other side.
 - **Photos, scans and sketches are in backups. Videos are too,** until your photos and videos pass 150 MB together. Then the videos are left out, and the app says so. You can also save a backup without any of them.
 - **Clearing the browser's site data deletes them.** Browsers can also clear sites you haven't opened for a while. Installing makes that less likely.
 
@@ -88,7 +101,7 @@ Choose the address carefully. Loops belong to the address, so if you move the si
 
 ## Private AI, on your device
 
-Two small open models power voice and search. They run in the browser with [Transformers.js](https://github.com/huggingface/transformers.js). Your words and audio never leave your device. Each model loads from the app's own address the first time you use it, then stays on your device.
+Two small open models power voice and search. They run in the browser with [Transformers.js](https://github.com/huggingface/transformers.js). Your words and audio never leave your device. Each model loads from the app's own address the first time you use it, then stays on your device. You can cancel a download or remove a model in **Settings > App**.
 
 | For               | Model                                                                                | License    |
 | ----------------- | ------------------------------------------------------------------------------------ | ---------- |
@@ -135,7 +148,7 @@ Run the tests with `npm test`.
 
 - Split `js/app.js` into smaller files. It grew out of a prototype.
 - Private syncing between devices, without a central account.
-- An optional language model for untangling a brain dump, on computers that can handle one.
+- An optional language model that splits a rambling paragraph into loops. Today, a brain dump needs one thing per line.
 - More languages for voice and for typed dates.
 - Personal values and if-then rules.
 
