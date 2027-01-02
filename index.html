@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
+    <button id="plain">Open the plain list</button>
     <div id="stage">
       <canvas
         id="gl"
@@ -44,7 +45,7 @@
           <p id="sub">Sample loops</p>
         </div>
         <div id="hb">
-          <button class="pill ic" id="blist" aria-label="Find" title="Find">
+          <button class="pill ic" id="blist" aria-label="Find" title="Find (/)">
             <svg
               viewBox="0 0 24 24"
               width="24"
@@ -242,7 +243,7 @@
       <div id="lens" role="group" aria-label="View from above" hidden>
         <button id="lr">River</button><button id="ls">List</button>
       </div>
-      <div id="sort" hidden></div>
+      <div id="sort" tabindex="-1" role="region" aria-label="Your loops as a list" hidden></div>
       <div id="none" hidden>
         <p>Your river is running full. Tap + to begin.</p>
         <div class="row"><button id="nimp">Bring tasks in</button><button id="nsmp">Try samples</button></div>
@@ -253,7 +254,7 @@
       </div>
       <div id="toast" hidden><span id="tmsg" aria-live="polite"></span><button id="undo">Undo</button></div>
       <nav>
-        <button id="add" aria-label="Add something" title="Add something">
+        <button id="add" aria-label="Add something" title="Add something (N)">
           <svg
             viewBox="0 0 24 24"
             width="30"
@@ -265,8 +266,8 @@
             aria-hidden="true"
           >
             <path d="M12 4.500v15M4.500 12h15" />
-          </svg>
-        </button>
+          </svg></button
+        ><button id="how" aria-label="How to move around" title="How to move around (?)">?</button>
       </nav>
     </div>
     <dialog id="dAdd" aria-labelledby="h1a">
@@ -378,8 +379,8 @@
           >Where I left off<textarea id="nt" placeholder="Last thing done, next thing to do"></textarea>
         </label>
         <div class="row">
-          <button id="bin">Add a loop inside</button><button id="brep">Make it repeat</button
-          ><button data-x>Done</button>
+          <button id="bin">Add a loop inside</button><button id="bcop">Use again</button
+          ><button id="brep">Make it repeat</button><button data-x>Done</button>
         </div>
       </div>
     </dialog>
@@ -432,6 +433,7 @@
             <h2 id="h1s">Settings</h2>
             <button id="abo">About</button>
           </div>
+          <p id="bkl" hidden><span></span><button id="bkb">Back up</button></p>
           <div class="tabs" role="tablist" aria-label="Settings sections">
             <button role="tab" id="b-look" aria-controls="t-look" aria-selected="true">Look</button
             ><button role="tab" id="b-cal" aria-controls="t-cal" aria-selected="false" tabindex="-1">
@@ -508,6 +510,13 @@
             <button id="xj">Full backup</button><button id="xc">Spreadsheet</button
             ><button id="xm">Checklist</button><button id="xi">Calendar</button>
           </div>
+          <div class="row" id="sndr" hidden><button id="snd">Send to another device</button></div>
+          <p id="sndp" hidden>
+            Opens your share menu with a full backup, ready for AirDrop, Quick Share or whichever app you
+            pick. On the other device, come here and choose the file.
+          </p>
+          <div class="row" id="xtr" hidden><button id="xt">Backup without photos and videos</button></div>
+          <p id="xbig" hidden></p>
           <p id="xmsg" aria-live="polite"></p>
           <h3>Bring loops in</h3>
           <p>
@@ -533,6 +542,10 @@
             In a private database in this browser. There is no account and no server, so nobody else can see
             your loops or ideas, and nobody can recover them for you. <span id="sy"></span>
           </p>
+          <div id="stor" hidden>
+            <div class="meter" role="img"><i></i></div>
+            <p></p>
+          </div>
           <h3>Start over</h3>
           <p>Both can be undone right after.</p>
           <div class="row">
@@ -629,6 +642,89 @@
           /><button>Add</button>
         </form>
         <div class="row"><button data-x id="enx">Not now</button></div>
+      </div>
+    </dialog>
+    <dialog id="dHow" aria-labelledby="h1w">
+      <div class="in">
+        <h2 id="h1w">How to move around</h2>
+        <ul class="gs">
+          <li>
+            <i class="g gd" aria-hidden="true"><b></b><b></b></i
+            ><span><b>Drag the river</b>Down to see what's ahead, up for what you've closed.</span>
+          </li>
+          <li>
+            <i class="g gs1" aria-hidden="true"><b></b><b></b></i
+            ><span><b>Drag sideways</b>Look around. Drag the sky to look up.</span>
+          </li>
+          <li>
+            <i class="g gp" aria-hidden="true"><b></b><b></b></i
+            ><span><b>Pinch a loop or constellation open</b>Go inside. Pinch closed to come back.</span>
+          </li>
+          <li>
+            <i class="g gh" aria-hidden="true"><b></b><b></b></i
+            ><span><b>Press and hold a single loop</b>Close it.</span>
+          </li>
+          <li>
+            <i class="g g2" aria-hidden="true"><b></b><b></b></i
+            ><span><b>Double-tap open sky</b>Start a constellation.</span>
+          </li>
+          <li>
+            <i class="g ga" aria-hidden="true"><b></b><b></b></i
+            ><span><b>Drag a star down to the river</b>Take that idea on as a loop.</span>
+          </li>
+        </ul>
+        <p class="ms">With a mouse, scroll in over a loop or the stars instead of pinching.</p>
+        <div class="ks">
+          <h3>Keyboard</h3>
+          <dl>
+            <div>
+              <dt><kbd>N</kbd></dt>
+              <dd>Add anything</dd>
+            </div>
+            <div>
+              <dt><kbd>I</kbd></dt>
+              <dd>Add an idea</dd>
+            </div>
+            <div>
+              <dt><kbd>S</kbd></dt>
+              <dd>The sky</dd>
+            </div>
+            <div>
+              <dt><kbd>L</kbd></dt>
+              <dd>The list</dd>
+            </div>
+            <div>
+              <dt><kbd>M</kbd></dt>
+              <dd>The month</dd>
+            </div>
+            <div>
+              <dt><kbd>R</kbd></dt>
+              <dd>What repeats</dd>
+            </div>
+            <div>
+              <dt><kbd>/</kbd></dt>
+              <dd>Find</dd>
+            </div>
+            <div>
+              <dt><kbd>T</kbd></dt>
+              <dd>Back to today</dd>
+            </div>
+            <div>
+              <dt><kbd>C</kbd></dt>
+              <dd>Close the chosen loop</dd>
+            </div>
+            <div>
+              <dt><kbd>P</kbd></dt>
+              <dd>Park the chosen loop</dd>
+            </div>
+            <div>
+              <dt><kbd>?</kbd></dt>
+              <dd>This page</dd>
+            </div>
+          </dl>
+          <p>Up and down travel the river. Left and right turn you.</p>
+        </div>
+        <div class="row"><button data-x>Done</button></div>
       </div>
     </dialog>
     <dialog id="dAb" aria-labelledby="h1ab">
@@ -802,9 +898,10 @@
             <div>
               <dt>Keyboard</dt>
               <dd>
-                N adds anything, I adds an idea, S opens the sky, / finds, R shows what repeats, L the list, M
-                the month and T returns to today. With a loop selected, C closes it and P parks it. Up and
-                down travel the river, left and right turn you, and Shift with up or down tilts the view.
+                Press ? to see these any time. N adds anything, I adds an idea, S opens the sky, / finds, R
+                shows what repeats, L the list, M the month and T returns to today. With a loop selected, C
+                closes it and P parks it. Up and down travel the river, left and right turn you, and Shift
+                with up or down tilts the view.
               </dd>
             </div>
           </dl>

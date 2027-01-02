@@ -2,7 +2,7 @@ import { getMedia, putMedia, read, tidyMedia, write } from './store.js';
 import { makeSky } from './sky.js';
 import { wireIdeas } from './ideas.js';
 import { SCENES } from './scenery.js';
-import { sortEntry } from './sort.js';
+import { sortWhy } from './sort.js';
 import { LOOK_DOWN, LOOK_UP, makeCamera } from './camera.js';
 import { gist, host, nameFor, patch, readIdea, spot } from './stars.js';
 import { THEMES, DEFAULT, derive, isOldDefault } from './theme.js';
@@ -10,7 +10,16 @@ import { parseFile, tally, toCsv, toMarkdown, toIcs } from './formats.js';
 import { canRecord, embed, prepare, prepared, record, searchByMeaning } from './ai.js';
 import { along, capacity, pull, reading, river, spaceFor } from './energy.js';
 import { booked, hasEvents, readCalendar, unzip } from './calendar.js';
-import { backedUp, backupState, installUI, oneFile, shareFile, startOffline } from './device.js';
+import {
+  backedUp,
+  backupState,
+  canSend,
+  installUI,
+  oneFile,
+  sendFile,
+  shareFile,
+  startOffline,
+} from './device.js';
 
 const $ = (i) => document.getElementById(i),
   KEY = 'uppvind',
@@ -1718,12 +1727,13 @@ function strip() {
   $('rring').style.setProperty('--p', a.length ? (k / a.length) * 100 + '%' : '0%');
   $('en').hidden = $('up').hidden = !!focus;
   $('up').setAttribute('aria-pressed', up);
-  $('up').title = up ? 'Back to the ride' : 'Rise up';
+  $('up').title = up ? 'Back to the ride' : 'Rise up (L for the list)';
   $('up').setAttribute('aria-label', 'Rise up');
   $('calo').hidden = !!focus;
   $('cald').textContent = new Date(day() * DAY).getUTCDate();
-  $('calo').title = S.cals.length ? 'Calendar: ' + calText(day()) : 'Calendar';
-  $('calo').setAttribute('aria-label', $('calo').title);
+  const cal = S.cals.length ? 'Calendar: ' + calText(day()) : 'Calendar';
+  $('calo').title = cal + ' (M)';
+  $('calo').setAttribute('aria-label', cal);
   $('calo').style.setProperty('--b', Math.min(1, busy() / 480));
   $('stage').classList.toggle('up', up && !focus);
   enUI(wayBack());
@@ -1800,6 +1810,7 @@ function render() {
           .join(', ');
   sortUI();
   tip();
+  backupUI();
   $('none').hidden = !!r.length || up || !!focus || !!S.ses || !S.about;
   past();
   rideBack();
@@ -1933,7 +1944,7 @@ function close(o) {
     ? 'Closed. Its star is lit.'
     : f.p
       ? 'Closed. ' + rest + ' left inside ' + f.p.n + '.'
-      : 'Closed. That energy is back in your current.';
+      : 'Closed. That energy is back in your river.';
   change(m, () => {
     o.s = 'done';
     o.done = day();
@@ -1975,6 +1986,7 @@ function park(o, v, when) {
     o.s = 'parked';
     o.wake = v;
     o.when = when || null;
+    o.pk = day();
     if (v != null && o.due != null && o.due < v) o.due = v;
   });
 }
@@ -2207,9 +2219,17 @@ function where() {
 /* ---------- rise up, sorted by what each loop needs ---------- */
 let lens = false;
 const more = new Set();
+// Ideas nobody has looked at for a month, oldest first. The sky shouldn't become an attic.
+const quiet = () => {
+  const t = Date.now() - 30 * DAY,
+    last = (s) => Math.max(s.at || 0, s.seen || 0);
+  return S.sky.s
+    .filter((s) => (s.k === 'idea' || s.k === 'link') && last(s) && last(s) < t && sky.state(s) === 'idea')
+    .sort((x, y) => last(x) - last(y));
+};
 function needs() {
   const d = day(),
-    g = { late: [], note: [], soon: [], rest: [], wait: [] };
+    g = { late: [], note: [], soon: [], rest: [], wait: [], old: quiet().map((s) => [s, null]) };
   walk(S.t, (o, p) => {
     if (o.rep || (p && !alive(o))) return;
     if (o.s === 'parked') g.wait.push([o, p]);
@@ -2242,6 +2262,15 @@ function sortUI() {
       $(id).focus();
     };
   box.textContent = '';
+  const en = document.createElement('p'),
+    room = channel();
+  en.className = 'enow';
+  en.textContent =
+    (mood() ? 'Energy today: ' + ['', 'low', 'okay', 'good'][mood()] + '. ' : '') +
+    reading(room, flow() / room) +
+    ' ' +
+    trend();
+  box.append(en);
   if (S.cals.length) {
     const b = document.createElement('button');
     b.className = 'pill calb';
@@ -2288,6 +2317,15 @@ function sortUI() {
         ],
       ],
     ],
+    [
+      'old',
+      'Ideas quiet for a month',
+      'Take one on, let it go, or leave it. They never pull on you.',
+      (s) => [
+        ['Take it on', () => sky.toRiver({ s: s.id })],
+        ['Let it go', () => change('Let go of ' + s.n + '.', () => sky.remove(s))],
+      ],
+    ],
   ]) {
     const a = g[k];
     if (!a.length) continue;
@@ -2315,13 +2353,15 @@ function sortUI() {
           ? o.wake != null
             ? 'wakes ' + fmt(o.wake)
             : 'when ' + (o.when || 'you wake it')
-          : meta(o),
+          : k === 'old'
+            ? (S.sky.g.find((x) => x.id === o.g) || { n: '' }).n
+            : meta(o),
       ]
         .filter(Boolean)
         .join(', ');
       if (k === 'late') m.className = 'od';
       if (m.textContent) b.append(m);
-      b.onclick = () => open(o);
+      b.onclick = () => (k === 'old' ? ideas.details(o.id) : open(o));
       r.className = 'row';
       for (const [t, f] of acts(o)) {
         const x = document.createElement('button');
@@ -2401,18 +2441,24 @@ function tip() {
           ? 'hold'
           : !S.tips.sky && S.sky.g.length
             ? 'sky'
-            : !S.tips.drag && (r.length > limit() || PB < 0)
-              ? 'drag'
-              : !S.tips.look
-                ? 'look'
-                : !S.tips.rise && r.length >= 8
-                  ? 'rise'
-                  : null;
+            : !S.tips.adopt && S.tips.sky && S.sky.s.some((x) => x.k === 'idea' && sky.state(x) === 'idea')
+              ? 'adopt'
+              : !S.tips.drag && (r.length > limit() || PB < 0)
+                ? 'drag'
+                : !S.tips.look
+                  ? 'look'
+                  : !S.tips.rise && r.length >= 8
+                    ? 'rise'
+                    : null;
   // First of all, say why nothing's moving.
   const held = gl && S.about && !!mood() && !up && !focus && !S.ses && still && !S.motion;
   if (held) tipNow = 'motion';
-  $('hno').hidden = !held;
-  $('hok').textContent = held ? 'Let it flow' : 'Got it';
+  // Something set down with no date has nothing to bring it back, so ask now and then.
+  stale = !held && ok && !up ? waiting() : null;
+  if (stale) tipNow = 'parked';
+  $('hno').hidden = !held && !stale;
+  $('hno').textContent = held ? 'Keep still' : 'Not yet';
+  $('hok').textContent = held ? 'Let it flow' : stale ? 'Look' : 'Got it';
   $('hint').hidden = !tipNow;
   if (tipNow)
     $('htxt').textContent = {
@@ -2420,17 +2466,51 @@ function tip() {
       hold: 'Press and hold a single loop to close it.',
       drag: "Drag down to see what's ahead, or up for what you've closed.",
       sky: 'Those are your ideas. Pinch one open to go in, or double-tap open sky to start one.',
+      adopt: 'Ready to take an idea on? Drag its star down to the river.',
+      parked: stale && 'Still waiting on ' + (stale.when || 'this') + '? ' + stale.n + ' is parked.',
       look: 'Drag sideways to look around. Drag the sky to look up or down.',
       rise: 'A lot going on? Tap the cloud, then List shows what each loop needs.',
       key: 'Bigger loops hold more inside. Spikes and a shifting color mean past due.',
     }[tipNow];
 }
-$('hok').onclick = () => (tipNow === 'motion' ? chooseMotion('on') : learn(tipNow));
-$('hno').onclick = () => chooseMotion('off');
+let stale = null;
+// The one parked longest without a date, once it has sat for three weeks.
+function waiting() {
+  const d = day();
+  let w = null;
+  walk(S.t, (o) => {
+    if (o.s !== 'parked' || o.wake != null) return;
+    o.pk ??= d;
+    if (o.pk <= d - 21 && (!w || o.pk < w.pk)) w = o;
+  });
+  return w;
+}
+const asked = () => {
+  const o = stale;
+  o.pk = day();
+  save(false);
+  tip();
+  return o;
+};
+$('hok').onclick = () =>
+  tipNow === 'motion' ? chooseMotion('on') : tipNow === 'parked' ? open(asked()) : learn(tipNow);
+$('hno').onclick = () => (tipNow === 'parked' ? asked() : chooseMotion('off'));
 $('nimp').onclick = () => {
   settingsAt('impb');
 };
 $('nsmp').onclick = () => $('smp').onclick();
+// The picture never scrolls. Bringing something in the list into view mustn't shove it.
+$('stage').addEventListener('scroll', () => ($('stage').scrollTop = $('stage').scrollLeft = 0));
+// A phone's browser goes back a page on a swipe from the edge. Here that's a look around.
+$('stage').addEventListener(
+  'touchstart',
+  (e) => {
+    const x = e.touches[0].clientX;
+    if (e.cancelable && (x < 24 || x > innerWidth - 24) && !e.target.closest('button,a,input,textarea,video'))
+      e.preventDefault();
+  },
+  { passive: false },
+);
 // iPhones zoom the whole page on a pinch. Here a pinch means rise up or come down.
 for (const n of ['gesturestart', 'gesturechange'])
   $('stage').addEventListener(n, (e) => e.preventDefault(), { passive: false });
@@ -2748,6 +2828,14 @@ addEventListener('keydown', (e) => {
   else if (next.length) adv = (adv + aim) / 2 + (aim - adv) * 0.06;
   if (still) frame(0.016);
 });
+// However far off you've wandered, this is the way back.
+function toToday() {
+  rise(false);
+  focus = null;
+  toNow = look.home = true;
+  av = 0;
+  render();
+}
 // One-key shortcuts, only when nobody is typing and no sheet is open.
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || S.ses || document.querySelector('dialog[open]')) return;
@@ -2755,6 +2843,10 @@ addEventListener('keydown', (e) => {
   if (sky.on) {
     if (e.key === 'Escape') sky.back();
     else if (e.key.toLowerCase() === 'i') ideas.ask();
+    else if (e.key.toLowerCase() === 't') {
+      sky.close();
+      toToday();
+    } else if (e.key === '?') $('how').onclick();
     else return;
     e.preventDefault();
     return;
@@ -2768,18 +2860,13 @@ addEventListener('keydown', (e) => {
       s: () => openSky(),
       m: () => calSheet(day()),
       '/': () => $('blist').onclick(),
+      '?': () => $('how').onclick(),
       l: () => {
         const on = up && lens;
         rise(!on);
         if (!on) setLens(true);
       },
-      t: () => {
-        rise(false);
-        focus = null;
-        toNow = look.home = true;
-        av = 0;
-        render();
-      },
+      t: toToday,
       c: o && !kids(o).length && (() => close(o)),
       p:
         o &&
@@ -2793,12 +2880,15 @@ addEventListener('keydown', (e) => {
   f();
 });
 /* ---------- your calendar ---------- */
+const calAge = () => Math.max(0, ...S.cals.map((c) => day() - c.got));
 function calText(d) {
   const a = events(d),
     m = booked(a);
-  return !a.length
+  const t = !a.length
     ? 'nothing booked'
     : a.length + (a.length > 1 ? ' events' : ' event') + (m ? ', ' + hours(m) : '');
+  // An old copy can be wrong about today, so it says how old it is.
+  return calAge() < 7 ? t : t + ' (imported ' + calAge() + ' days ago)';
 }
 $('calo').onclick = () => calSheet(day());
 const clockAt = (m) =>
@@ -2953,9 +3043,12 @@ function calDay(d, due, shut) {
     );
   $('dayl').replaceChildren(...(ul.children.length ? [ul] : []));
   $('dayd').textContent = shut.length ? 'Closed: ' + shut.map((o) => o.n).join(', ') + '.' : '';
-  const old = Math.max(0, ...S.cals.map((c) => now - c.got));
-  $('dayo').textContent =
-    old >= 21 ? 'Your calendar was imported ' + old + ' days ago. Import a fresh file to catch changes.' : '';
+  const old = calAge();
+  $('dayo').textContent = !S.cals.length
+    ? ''
+    : 'Calendar imported ' +
+      (old ? old + (old > 1 ? ' days' : ' day') + ' ago.' : 'today.') +
+      (old >= 7 ? ' Import a fresh file to catch changes.' : '');
   $('daya').hidden = d < now;
   $('daya').onclick = () => add('');
   $('dayc').hidden = S.cals.length > 0;
@@ -3143,6 +3236,7 @@ function sheet() {
     };
   }
   $('brep').hidden = !!f.p || o.c.length > 0;
+  $('bcop').hidden = !o.c.length;
   $('bclose').hidden = n > 0;
   $('dt').value = o.due == null ? '' : new Date(o.due * DAY).toISOString().slice(0, 10);
   chips(
@@ -3456,6 +3550,14 @@ $('rep').onclick = () => {
   $('rmsg').hidden = true;
   repSheet();
 };
+// The same loop and everything inside it, fresh: nothing closed, no dates, no notes.
+const again = (o) => mk(o.n, { area: o.area, imp: o.imp }, o.c.filter((k) => k.s !== 'gone').map(again));
+$('bcop').onclick = () => {
+  const f = find(sel),
+    o = again(f.o);
+  dl.close();
+  change('A fresh copy of ' + o.n + ', with everything open again.', () => (f.p ? f.p.c : S.t).push(o));
+};
 $('brep').onclick = () => {
   const o = find(sel).o;
   dl.close();
@@ -3478,6 +3580,7 @@ $('fwh').onsubmit = (e) => {
     f.o.s = 'parked';
     f.o.wake = null;
     f.o.when = w;
+    f.o.pk = day();
   });
 };
 $('bin').onclick = () => {
@@ -3494,7 +3597,7 @@ function drafted() {
   return a;
 }
 // What this entry is: what you picked, or the best guess from how it's written.
-const kindOf = (a) => (addTo ? 'loop' : picked || sortEntry($('txt').value, a) || 'loop');
+const kindOf = (a) => (addTo ? 'loop' : picked || sortWhy($('txt').value, a)?.[0] || 'loop');
 function kindUI(a) {
   const k = kindOf(a),
     empty = !$('txt').value.trim() && !picked;
@@ -3503,12 +3606,19 @@ function kindUI(a) {
   $('kwhy').textContent = addTo
     ? ''
     : empty
-      ? "Write anything. I'll work out what it is."
+      ? "Write anything. I'll work out what it is. A lot on your mind? Put each thing on its own line."
       : {
           idea: 'Goes in your sky. No dates, no pull on the river.',
           loop: 'Goes in the river until you close it.',
           rep: 'Comes back fresh each time.',
         }[k];
+  // Say what tipped it, so a wrong guess makes sense and the pattern can be learned.
+  const why = !addTo && !empty && !picked && sortWhy($('txt').value, a)?.[1];
+  if (why) {
+    const s = document.createElement('small');
+    s.textContent = 'Guessed because ' + why + '.';
+    $('kwhy').append(s);
+  }
   $('addgo').textContent = empty
     ? 'Add it'
     : { idea: 'Save the idea', loop: 'Add the loop', rep: 'Add it, repeating' }[k];
@@ -3669,7 +3779,7 @@ function commit() {
       ? 'Added. It comes back fresh each time.'
       : a.length > 1
         ? a.length + ' loops added.'
-        : 'Added. It forks off your current until you close it.',
+        : 'Added. It pulls from your river until you close it.',
     () => {
       const f = addTo && find(addTo);
       if (addTo) a.forEach((o) => delete o.rep);
@@ -3693,6 +3803,18 @@ $('back').onclick = () => {
   const f = find(focus);
   focus = f && f.p ? f.p.id : null;
   render();
+};
+$('how').onclick = () => {
+  $('dHow').classList.toggle('still', still);
+  $('dHow').showModal();
+};
+// Straight to words, for anyone the picture doesn't work for.
+$('plain').onclick = () => {
+  if (sky.on) sky.close();
+  focus = null;
+  rise(true);
+  setLens(true);
+  $('sort').focus();
 };
 $('ttl').parentNode.onclick = () => {
   const f = focus && find(focus);
@@ -4083,6 +4205,61 @@ function moodWeek() {
   box.append(h, ol);
   return box;
 }
+// How full the river ran on a day, out of 100, if there's anything kept for it.
+const ran = (k) => (k === day() ? Math.min(flow(), channel()) * 100 : S.days?.[k]?.[1]) || 0;
+// Today against the days before it, in words.
+function trend() {
+  const d = day(),
+    was = [1, 2, 3, 4, 5, 6].map((i) => [d - i, ran(d - i)]).filter((x) => x[1]);
+  if (!mood() || !was.length) return '';
+  const now = ran(d),
+    top = was.reduce((x, y) => (y[1] > x[1] ? y : x)),
+    low = was.reduce((x, y) => (y[1] < x[1] ? y : x)),
+    on = (x) =>
+      x[0] === d - 1
+        ? 'yesterday'
+        : 'on ' + new Date(x[0] * DAY).toLocaleDateString(undefined, { weekday: 'long', timeZone: 'UTC' });
+  return top[1] > now + 4
+    ? 'Your river ran wider ' + on(top) + ' than today.'
+    : low[1] < now - 4
+      ? 'Your river is running wider than it did ' + on(low) + '.'
+      : 'About the same as the last few days.';
+}
+// Four weeks of the same thing, once there's more than a week to show.
+function moodMonth() {
+  const d = day(),
+    a = Array.from({ length: 28 }, (_, i) => [d - 27 + i, ran(d - 27 + i)]),
+    had = a.filter((x) => x[1]);
+  if (had.length < 8 || !had.some((x) => x[0] < d - 6)) return null;
+  const box = document.createElement('div'),
+    h = document.createElement('h3'),
+    s = document.createElement('div'),
+    p = document.createElement('p'),
+    top = Math.max(...had.map((x) => x[1])),
+    avg = (x, y) => {
+      const v = had.filter((z) => z[0] > x && z[0] <= y).map((z) => z[1]);
+      return v.length > 2 ? v.reduce((m, n) => m + n, 0) / v.length : 0;
+    },
+    one = avg(d - 7, d),
+    two = avg(d - 14, d - 7);
+  h.textContent = 'Your last four weeks';
+  s.className = 'month';
+  for (const [, v] of a) {
+    const i = document.createElement('i');
+    if (v) i.style.height = Math.max(8, (v / top) * 100) + '%';
+    s.append(i);
+  }
+  p.textContent =
+    !one || !two
+      ? had.length + ' days checked in.'
+      : Math.abs(one - two) < 4
+        ? 'This week has run about the same as last week.'
+        : 'This week has run ' + (one > two ? 'fuller' : 'thinner') + ' than last week.';
+  s.setAttribute('role', 'img');
+  s.setAttribute('aria-label', 'River width by day for four weeks. ' + p.textContent);
+  box.append(h, s, p);
+  return box;
+}
 let pick = () => {};
 function checkIn(first) {
   if (first && mood()) return;
@@ -4102,7 +4279,7 @@ function checkIn(first) {
           '',
           'Just two loops today. The rest can wait.',
           'Steady. A few loops at a time.',
-          'Strong current today. A good day for a big one.',
+          'A wide channel today. A good day for a big one.',
         ][v],
       );
     } else checkIn();
@@ -4113,7 +4290,7 @@ function checkIn(first) {
   $('enp').textContent = first
     ? 'This sets how much room your river has today, and how much it shows you.'
     : inFlow()
-      ? 'You got lost in something today, so the river is running fuller.'
+      ? 'You got lost in something today, so the river is running over its banks.'
       : '';
   if (S.cals.length) $('enp').append(' Your calendar today: ' + calText(d) + '.');
   if (!first) {
@@ -4137,7 +4314,14 @@ function checkIn(first) {
     box.textContent = '';
     box.append(gauge());
     const hist = moodWeek();
-    if (hist) box.append(hist);
+    if (hist) {
+      const p = document.createElement('p');
+      p.textContent = trend();
+      if (p.textContent) hist.append(p);
+      box.append(hist);
+    }
+    const four = moodMonth();
+    if (four) box.append(four);
     const h = document.createElement('h3');
     h.textContent = tot ? "What's pulling on you" : 'Nothing is pulling on you';
     box.append(h);
@@ -4378,7 +4562,22 @@ $('dEnd').addEventListener('close', () => {
   else if (S.ses) render();
 });
 /* ---------- on-device helpers: voice, search by meaning, backup ---------- */
-const say = (t) => ($('sy').textContent = t);
+const say = (t) => {
+  $('sy').textContent = t;
+  $('bkl').firstChild.textContent = t;
+};
+// A dot on Settings once there's work here that no backup holds.
+function backupUI() {
+  const b = $('set'),
+    due = !S.smp && S.unsaved >= 10;
+  b.classList.toggle('due', due);
+  b.setAttribute('aria-label', due ? 'Settings. A backup is due' : 'Settings');
+  $('bkl').hidden = !!S.smp;
+}
+$('bkb').onclick = () => {
+  showTab('data');
+  $('xj').onclick();
+};
 // Voice and search are separate, optional downloads that run in this browser.
 async function extras() {
   for (const [id, type, name, first] of [
@@ -4626,6 +4825,7 @@ $('set').onclick = () => {
   lookUI();
   sceneUI();
   calList();
+  storage();
   ds.showModal();
   ds.firstElementChild.scrollTop = 0;
 };
@@ -4749,21 +4949,24 @@ const ideaLoops = () => {
   ];
 };
 /* Photos and sketches travel inside a full backup as text. */
+// m is a picture, or a video's still. v is the video itself.
+const mediaIds = () => S.sky.s.flatMap((x) => [x.m, x.v]).filter(Boolean);
 async function withMedia() {
   const media = {};
-  for (const x of S.sky.s) {
-    const v = x.m && (await getMedia(x.m));
+  for (const id of mediaIds()) {
+    const v = await getMedia(id);
     if (!v) continue;
     const b = new Uint8Array(v.data);
     let t = '';
     for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768));
-    media[x.m] = { type: v.type, b64: btoa(t), ...(v.lines && { lines: v.lines }) };
+    media[id] = { type: v.type, b64: btoa(t), ...(v.lines && { lines: v.lines }) };
   }
   return { ...S, media };
 }
 async function bringMedia(media) {
   for (const [id, v] of Object.entries(media || {})) {
-    if (!/^image\/(png|jpeg|webp)$/.test(v?.type) || typeof v.b64 !== 'string') continue;
+    if (!/^(image\/(png|jpeg|webp)|video\/[\w.+-]+(;.*)?)$/.test(v?.type) || typeof v.b64 !== 'string')
+      continue;
     const data = Uint8Array.from(atob(v.b64), (c) => c.charCodeAt(0)).buffer;
     await putMedia(id, { type: v.type, data, ...(Array.isArray(v.lines) && { lines: v.lines }) });
   }
@@ -4812,11 +5015,61 @@ async function out(name, text, type) {
   return true;
 }
 $('xj').onclick = async () => {
-  if (!(await out('uppvind-backup.json', JSON.stringify(await withMedia()), 'application/json'))) return;
+  let all;
+  try {
+    all = JSON.stringify(await withMedia());
+  } catch {
+    $('xmsg').textContent =
+      'Your photos and videos are too big for one backup file. Use Backup without photos and videos, and keep those somewhere else.';
+    return;
+  }
+  if (!(await out('uppvind-backup.json', all, 'application/json'))) return;
   await backedUp();
   say(await backupState());
   S.unsaved = 0;
+  backupUI();
   stash();
+};
+const mb = (n) =>
+  n < 1e6 ? 'under 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB';
+async function storage() {
+  let n = 0;
+  for (const id of mediaIds()) n += (await getMedia(id))?.data?.byteLength || 0;
+  // Photos and videos grow by a third as text inside the backup.
+  const full = JSON.stringify(S).length + (n * 4) / 3;
+  $('xtr').hidden = !n;
+  $('xbig').hidden = full < 5e7;
+  $('xbig').textContent =
+    'With photos and videos, a full backup is about ' + mb(full) + '. Saving it may take a while.';
+  const e = await navigator.storage?.estimate?.().catch(() => null);
+  $('stor').hidden = !e?.quota;
+  if (!e?.quota) return;
+  const [m, p] = $('stor').children;
+  m.firstChild.style.width = Math.max(1, Math.min(100, (e.usage / e.quota) * 100)) + '%';
+  p.textContent =
+    'Using ' +
+    mb(e.usage) +
+    (n ? ', with ' + mb(n) + ' of photos and videos' : '') +
+    '. This browser allows about ' +
+    mb(e.quota) +
+    '.' +
+    (e.usage > e.quota * 0.8 ? " That's nearly full, so save a backup and clear out old videos." : '');
+  m.setAttribute('aria-label', p.textContent);
+}
+$('xt').onclick = async () => {
+  if (await out('uppvind-backup-no-media.json', JSON.stringify(S), 'application/json'))
+    $('xmsg').textContent =
+      'Saved everything but the photos and videos. Those are still only on this device.';
+};
+if (canSend()) $('sndr').hidden = $('sndp').hidden = false;
+$('snd').onclick = async () => {
+  try {
+    await sendFile('uppvind-backup', JSON.stringify(await withMedia()));
+    $('xmsg').textContent = 'Sent. Choose the file on the other device, under Bring loops in.';
+  } catch (e) {
+    $('xmsg').textContent =
+      e?.name === 'AbortError' ? 'Not sent.' : "This browser wouldn't share it. Try Full backup instead.";
+  }
 };
 $('xc').onclick = () =>
   out('uppvind-loops.csv', '\ufeff' + toCsv([...S.t, ...ideaLoops()], repText), 'text/csv');
@@ -4882,6 +5135,7 @@ const api = {
     open(o);
   },
   toRiver(l, n) {
+    S.tips.adopt = 1;
     l.at = Date.now();
     walk([l], (o) => (o.at = l.at));
     // Back to today, facing ahead, with this one first in line until tomorrow.

@@ -16,19 +16,43 @@ const MUSING =
   /^(maybe|perhaps|what if|idea\b|ideas\b|some ?day|one day|could\b|can we|wouldn't it|i wonder|wonder|imagine|how about|might|would love|i'd love|dream|wish|something (like|with|that))/i;
 const MUST = /^(?:(?:i|we) )?(?:need to|have to|must|got to|gotta|should|don'?t forget to|remember to|to) +/i;
 
+const q = (w) => '\u201c' + w.trim().toLowerCase() + '\u201d';
+// What in a line gives it away, in words the person can learn from.
+const musingIn = (l) =>
+  MUSING.test(l)
+    ? 'it starts with ' + q(l.match(MUSING)[0])
+    : /\bhttps?:\/\//i.test(l)
+      ? 'it has a link'
+      : /\?\s*$/.test(l)
+        ? "it's a question"
+        : /(^|\s)#[\p{L}\p{N}]/u.test(l)
+          ? 'it has a # tag'
+          : '';
+const doingIn = (l) => {
+  const w = (l.toLowerCase().match(/^[\p{L}'’-]+/u) || [''])[0];
+  return MUST.test(l) ? 'you wrote ' + q(l.match(MUST)[0]) : DO.has(w) ? 'it starts with ' + q(w) : '';
+};
+
+// Returns [kind, why], or null for nothing written.
 // loops: the entry as the loop reader understood it, each with { rep, due, c }.
-export function sortEntry(text, loops = []) {
+export function sortWhy(text, loops = []) {
   const lines = String(text || '')
     .split('\n')
     .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim())
     .filter(Boolean);
   if (!lines.length) return null;
-  if (loops.length && loops.every((o) => o.rep)) return 'rep';
+  if (loops.length && loops.every((o) => o.rep)) {
+    const w = text.match(/\bevery\b|\bdaily\b|\bweekdays?\b|\bweekends?\b/i);
+    return ['rep', 'you wrote ' + q(w ? w[0] : 'every')];
+  }
   // Musing comes first: "maybe a trip by Friday" is still only a maybe.
-  const musing = (l) =>
-    MUSING.test(l) || /\?\s*$/.test(l) || /(^|\s)#[\p{L}\p{N}]/u.test(l) || /\bhttps?:\/\//i.test(l);
-  if (lines.filter(musing).length * 2 > lines.length) return 'idea';
-  if (loops.some((o) => o.rep || o.due != null || o.c?.length)) return 'loop';
-  const doing = (l) => MUST.test(l) || DO.has((l.toLowerCase().match(/^[\p{L}'’-]+/u) || [''])[0]);
-  return lines.filter(doing).length * 2 >= lines.length ? 'loop' : 'idea';
+  const some = (f) => lines.map(f).filter(Boolean),
+    m = some(musingIn);
+  if (m.length * 2 > lines.length) return ['idea', m[0]];
+  if (loops.some((o) => o.due != null)) return ['loop', 'it names a day'];
+  if (loops.some((o) => o.c?.length)) return ['loop', 'it has steps after a colon'];
+  if (loops.some((o) => o.rep)) return ['loop', 'part of it repeats'];
+  const d = some(doingIn);
+  return d.length * 2 >= lines.length ? ['loop', d[0]] : ['idea', "it doesn't start with something to do"];
 }
+export const sortEntry = (text, loops) => sortWhy(text, loops)?.[0] ?? null;

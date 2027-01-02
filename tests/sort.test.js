@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sortEntry } from '../js/sort.js';
+import { sortEntry, sortWhy } from '../js/sort.js';
 
 test('an entry is sorted by how it is written', () => {
   for (const [t, want, loops] of [
@@ -20,4 +20,15 @@ test('an entry is sorted by how it is written', () => {
     ['', null],
   ])
     assert.equal(sortEntry(t, loops), want, t);
+});
+
+test('says what gave it away', () => {
+  assert.deepEqual(sortWhy('Plan the party'), ['loop', 'it starts with \u201cplan\u201d']);
+  assert.deepEqual(sortWhy('maybe a boat'), ['idea', 'it starts with \u201cmaybe\u201d']);
+  assert.deepEqual(sortWhy('Yoga every Tuesday', [{ rep: 'd:2', c: [] }]), [
+    'rep',
+    'you wrote \u201cevery\u201d',
+  ]);
+  assert.deepEqual(sortWhy('Dentist Friday', [{ due: 5, c: [] }]), ['loop', 'it names a day']);
+  assert.equal(sortWhy('  '), null);
 });

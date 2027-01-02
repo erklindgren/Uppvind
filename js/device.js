@@ -61,6 +61,18 @@ export async function shareFile(name, text, type) {
   return true;
 }
 
+// Any device with a share menu can hand the backup over directly. Some browsers
+// won't share a .json file, so those get the same thing as .txt, which reads back in.
+const asFile = (name, text) =>
+  [
+    ['json', 'application/json'],
+    ['txt', 'text/plain'],
+  ]
+    .map(([ext, type]) => [new File([text], name + '.' + ext, { type })])
+    .find((files) => navigator.canShare?.({ files }));
+export const canSend = () => !!navigator.share && !!asFile('x', '{}');
+export const sendFile = (name, text) => navigator.share({ files: asFile(name, text) });
+
 /* ---------- when the last backup was ---------- */
 const KEY = 'uppvind-backup';
 const now = () => Math.floor(Date.now() / 864e5);

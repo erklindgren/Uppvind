@@ -20,7 +20,7 @@ _Uppvind_ is Swedish for updraft: the rising air that lifts you and keeps a fire
 
 **Ideas are stars.** They ask nothing of you. Related ones gather into constellations, and each constellation keeps its place in the sky. Drag a star, or a whole constellation, down to the river when you're ready to take it on. It burns while the loop is open and turns gold when you close it. A constellation that's all in the river slowly fades to a faint trace.
 
-**One + adds everything.** Write what's on your mind. It works out whether that's an idea, a loop or something that repeats, and one tap fixes a wrong guess.
+**One + adds everything.** Write what's on your mind. It works out whether that's an idea, a loop or something that repeats, and one tap fixes a wrong guess. It tells you what tipped it. Put several things on separate lines to add them all.
 
 ### Every constellation is a whiteboard
 
@@ -35,6 +35,8 @@ Zoom into a constellation and double-tap to add a star right there, or pick a to
 ![The same river drawn as a neon wireframe over a grid](docs/wireframe.jpg)
 
 ## Moving around
+
+Tap **?** in the app to see these any time.
 
 | To                                      | Touch                            | Mouse or trackpad                          | Keyboard              |
 | --------------------------------------- | -------------------------------- | ------------------------------------------ | --------------------- |
